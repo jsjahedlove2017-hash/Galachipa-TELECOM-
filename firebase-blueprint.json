@@ -1,0 +1,236 @@
+{
+  "entities": {
+    "ShopSettings": {
+      "title": "ShopSettings",
+      "description": "Shop profile, hashed admin PIN, default print size, and catalog seed marker.",
+      "type": "object",
+      "properties": {
+        "shopName": { "type": "string", "description": "Display name of the shop" },
+        "phone": { "type": "string", "description": "Primary shop phone number" },
+        "address": { "type": "string", "description": "Shop address" },
+        "pinHash": { "type": "string", "description": "SHA-256 salted hash of the admin PIN" },
+        "pinSalt": { "type": "string", "description": "Random salt hex for PIN hashing" },
+        "defaultPrintSize": { "type": "string", "enum": ["58mm", "80mm", "A4"] },
+        "catalogSeeded": { "type": "boolean" },
+        "memoCounter": { "type": "integer" },
+        "lowStockThreshold": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must submit FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Must submit FieldValue.serverTimestamp()" }
+      },
+      "required": ["shopName", "phone", "address", "pinHash", "pinSalt", "defaultPrintSize", "catalogSeeded", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Product category with default purchase discount percentage and subcategories.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "discountPercent": { "type": "number" },
+        "imageKey": { "type": "string", "enum": ["mobile", "electrical", "fan_wire", "stationery"] },
+        "subcategories": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "discountPercent", "imageKey", "subcategories", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Inventory product with unit, pricing, stock, and media references.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "categoryName": { "type": "string" },
+        "subcategory": { "type": "string" },
+        "unit": { "type": "string", "enum": ["পিস", "ডজন", "গজ"] },
+        "purchasePrice": { "type": "number" },
+        "sellingPrice": { "type": "number" },
+        "stock": { "type": "number" },
+        "lowStockThreshold": { "type": "number" },
+        "priceEditable": { "type": "boolean" },
+        "imageKey": { "type": "string", "enum": ["mobile", "electrical", "fan_wire", "stationery"] },
+        "imageUrl": { "type": "string" },
+        "localImagePath": { "type": "string" },
+        "featured": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "categoryId", "categoryName", "subcategory", "unit", "purchasePrice", "sellingPrice", "stock", "lowStockThreshold", "priceEditable", "imageKey", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Auto-saved customer record with cumulative purchases and due balance.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "address": { "type": "string" },
+        "totalPurchased": { "type": "number" },
+        "totalDue": { "type": "number" },
+        "lastDueDate": { "type": "string" },
+        "lastMemoDate": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "phone", "address", "totalPurchased", "totalDue", "createdAt", "updatedAt"]
+    },
+    "Memo": {
+      "title": "Memo",
+      "description": "Sales memo / invoice with line items, payment channel, due date, and delivery status.",
+      "type": "object",
+      "properties": {
+        "memoNumber": { "type": "string" },
+        "dateStr": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "customerAddress": { "type": "string" },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "discount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "dueAmount": { "type": "number" },
+        "paymentChannel": { "type": "string", "enum": ["cash", "bkash", "nagad", "bank"] },
+        "dueDateStr": { "type": "string" },
+        "delivered": { "type": "boolean" },
+        "staffName": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memoNumber", "dateStr", "customerId", "customerName", "customerPhone", "customerAddress", "items", "subtotal", "discount", "totalAmount", "paidAmount", "dueAmount", "paymentChannel", "delivered", "staffName", "createdAt", "updatedAt"]
+    },
+    "DuePayment": {
+      "title": "DuePayment",
+      "description": "Customer due collection history record.",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "memoNumber": { "type": "string" },
+        "amount": { "type": "number" },
+        "previousDue": { "type": "number" },
+        "remainingDue": { "type": "number" },
+        "paymentChannel": { "type": "string", "enum": ["cash", "bkash", "nagad", "bank"] },
+        "dateStr": { "type": "string" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerId", "customerName", "customerPhone", "amount", "previousDue", "remainingDue", "paymentChannel", "dateStr", "createdAt", "updatedAt"]
+    },
+    "CashTransaction": {
+      "title": "CashTransaction",
+      "description": "Cashbox ledger entry for cash, bKash, Nagad, and Bank.",
+      "type": "object",
+      "properties": {
+        "channel": { "type": "string", "enum": ["cash", "bkash", "nagad", "bank"] },
+        "txType": { "type": "string", "enum": ["in", "out", "transfer"] },
+        "amount": { "type": "number" },
+        "targetChannel": { "type": "string" },
+        "referenceId": { "type": "string" },
+        "note": { "type": "string" },
+        "dateStr": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["channel", "txType", "amount", "note", "dateStr", "createdAt", "updatedAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Daily shop expense entry.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "amount": { "type": "number" },
+        "paymentChannel": { "type": "string", "enum": ["cash", "bkash", "nagad", "bank"] },
+        "dateStr": { "type": "string" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "amount", "paymentChannel", "dateStr", "createdAt", "updatedAt"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Shop staff salary and memo count record.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "role": { "type": "string" },
+        "phone": { "type": "string" },
+        "monthlySalary": { "type": "number" },
+        "paidSalary": { "type": "number" },
+        "memoCount": { "type": "integer" },
+        "lastPaidDate": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "role", "phone", "monthlySalary", "paidSalary", "memoCount", "createdAt", "updatedAt"]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Supplier purchase ledger and due tracker.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "company": { "type": "string" },
+        "phone": { "type": "string" },
+        "totalPurchased": { "type": "number" },
+        "totalPaid": { "type": "number" },
+        "dueAmount": { "type": "number" },
+        "lastPurchaseDate": { "type": "string" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "company", "phone", "totalPurchased", "totalPaid", "dueAmount", "lastPurchaseDate", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/ShopSettings" },
+      "description": "Shop profile, PIN hash, print defaults, and seed flag."
+    },
+    "/users/{userId}/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Categories and subcategories for product browsing."
+    },
+    "/users/{userId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Complete inventory catalog scoped to the authenticated shop owner."
+    },
+    "/users/{userId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Customer directory and cumulative due balances."
+    },
+    "/users/{userId}/memos/{memoId}": {
+      "schema": { "$ref": "#/entities/Memo" },
+      "description": "Orders and printable sales memos."
+    },
+    "/users/{userId}/due_payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/DuePayment" },
+      "description": "Historical due repayment entries."
+    },
+    "/users/{userId}/cash_transactions/{txId}": {
+      "schema": { "$ref": "#/entities/CashTransaction" },
+      "description": "Channel-wise cashbox transaction ledger."
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Daily shop expenses."
+    },
+    "/users/{userId}/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Staff salary and memo counts."
+    },
+    "/users/{userId}/suppliers/{supplierId}": {
+      "schema": { "$ref": "#/entities/Supplier" },
+      "description": "Supplier purchase ledger."
+    }
+  }
+}

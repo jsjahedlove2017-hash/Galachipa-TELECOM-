@@ -1,0 +1,419 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidChannel(ch) {
+      return ch in ['cash', 'bkash', 'nagad', 'bank'];
+    }
+
+    function isValidImageKey(k) {
+      return k in ['mobile', 'electrical', 'fan_wire', 'stationery'];
+    }
+
+    function isValidUnit(u) {
+      return u in ['পিস', 'ডজন', 'গজ'];
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidShopSettings(data) {
+      return data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 100 &&
+             data.phone is string && data.phone.size() <= 30 &&
+             data.address is string && data.address.size() <= 200 &&
+             data.pinHash is string && data.pinHash.size() >= 32 && data.pinHash.size() <= 128 &&
+             data.pinSalt is string && data.pinSalt.size() >= 8 && data.pinSalt.size() <= 64 &&
+             data.defaultPrintSize in ['58mm', '80mm', 'A4'] &&
+             data.catalogSeeded is bool &&
+             (!('memoCounter' in data) || (data.memoCounter is int && data.memoCounter >= 0)) &&
+             (!('lowStockThreshold' in data) || (data.lowStockThreshold is int && data.lowStockThreshold >= 0)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCategory(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.discountPercent is number && data.discountPercent >= 0 && data.discountPercent <= 100 &&
+             isValidImageKey(data.imageKey) &&
+             data.subcategories is list && data.subcategories.size() <= 30 &&
+             (data.subcategories.size() == 0 || data.subcategories[0] is string) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidProduct(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+             data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 80 &&
+             data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 80 &&
+             data.subcategory is string && data.subcategory.size() <= 80 &&
+             isValidUnit(data.unit) &&
+             data.purchasePrice is number && data.purchasePrice >= 0 && data.purchasePrice <= 10000000 &&
+             data.sellingPrice is number && data.sellingPrice >= 0 && data.sellingPrice <= 10000000 &&
+             data.stock is number && data.stock >= 0 && data.stock <= 10000000 &&
+             data.lowStockThreshold is number && data.lowStockThreshold >= 0 && data.lowStockThreshold <= 100000 &&
+             data.priceEditable is bool &&
+             isValidImageKey(data.imageKey) &&
+             isOptionalString(data, 'imageUrl', 1000) &&
+             isOptionalString(data, 'localImagePath', 500) &&
+             (!('featured' in data) || data.featured is bool) &&
+             isOptionalString(data, 'notes', 500) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCustomer(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+             data.phone is string && data.phone.size() <= 30 &&
+             data.address is string && data.address.size() <= 240 &&
+             data.totalPurchased is number && data.totalPurchased >= 0 &&
+             data.totalDue is number && data.totalDue >= 0 &&
+             (!('openingDue' in data) || (data.openingDue is number && data.openingDue >= 0)) &&
+             isOptionalString(data, 'routeGroup', 100) &&
+             isOptionalString(data, 'lastDueDate', 20) &&
+             isOptionalString(data, 'lastMemoDate', 20) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMemo(data) {
+      return data.memoNumber is string && data.memoNumber.size() >= 1 && data.memoNumber.size() <= 40 &&
+             data.dateStr is string && data.dateStr.size() <= 20 &&
+             data.customerId is string && data.customerId.size() <= 128 &&
+             data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+             data.customerPhone is string && data.customerPhone.size() <= 30 &&
+             data.customerAddress is string && data.customerAddress.size() <= 240 &&
+             isOptionalString(data, 'customerRoute', 100) &&
+             data.items is list && data.items.size() <= 100 &&
+             data.subtotal is number && data.subtotal >= 0 &&
+             data.discount is number && data.discount >= 0 &&
+             data.totalAmount is number && data.totalAmount >= 0 &&
+             data.paidAmount is number && data.paidAmount >= 0 &&
+             data.dueAmount is number && data.dueAmount >= 0 &&
+             (!('previousDueIncluded' in data) || data.previousDueIncluded is bool) &&
+             (!('previousDueAmount' in data) || (data.previousDueAmount is number && data.previousDueAmount >= 0)) &&
+             (!('grandTotalWithDue' in data) || (data.grandTotalWithDue is number && data.grandTotalWithDue >= 0)) &&
+             isValidChannel(data.paymentChannel) &&
+             isOptionalString(data, 'dueDateStr', 20) &&
+             data.delivered is bool &&
+             isOptionalString(data, 'deliveredAt', 40) &&
+             data.staffName is string && data.staffName.size() <= 80 &&
+             isOptionalString(data, 'notes', 500) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDuePayment(data) {
+      return data.customerId is string && data.customerId.size() >= 1 && data.customerId.size() <= 128 &&
+             data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+             data.customerPhone is string && data.customerPhone.size() <= 30 &&
+             isOptionalString(data, 'memoNumber', 40) &&
+             data.amount is number && data.amount >= 0 &&
+             data.previousDue is number && data.previousDue >= 0 &&
+             data.remainingDue is number && data.remainingDue >= 0 &&
+             isValidChannel(data.paymentChannel) &&
+             data.dateStr is string && data.dateStr.size() <= 20 &&
+             isOptionalString(data, 'note', 300) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCashTransaction(data) {
+      return isValidChannel(data.channel) &&
+             data.txType in ['in', 'out', 'transfer'] &&
+             data.amount is number && data.amount >= 0 &&
+             isOptionalString(data, 'targetChannel', 20) &&
+             isOptionalString(data, 'referenceId', 128) &&
+             data.note is string && data.note.size() <= 300 &&
+             data.dateStr is string && data.dateStr.size() <= 20 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidExpense(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.amount is number && data.amount >= 0 &&
+             isValidChannel(data.paymentChannel) &&
+             data.dateStr is string && data.dateStr.size() <= 20 &&
+             isOptionalString(data, 'note', 300) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStaff(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.role is string && data.role.size() <= 60 &&
+             data.phone is string && data.phone.size() <= 30 &&
+             data.monthlySalary is number && data.monthlySalary >= 0 &&
+             data.paidSalary is number && data.paidSalary >= 0 &&
+             data.memoCount is int && data.memoCount >= 0 &&
+             isOptionalString(data, 'lastPaidDate', 20) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSupplier(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.company is string && data.company.size() <= 100 &&
+             data.phone is string && data.phone.size() <= 30 &&
+             data.totalPurchased is number && data.totalPurchased >= 0 &&
+             data.totalPaid is number && data.totalPaid >= 0 &&
+             data.dueAmount is number && data.dueAmount >= 0 &&
+             data.lastPurchaseDate is string && data.lastPurchaseDate.size() <= 20 &&
+             isOptionalString(data, 'note', 400) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isPublicOwner() {
+      return isSignedIn() && (
+        !exists(/databases/$(database)/documents/public_catalog/main/meta/info) ||
+        get(/databases/$(database)/documents/public_catalog/main/meta/info).data.ownerUid == request.auth.uid
+      );
+    }
+
+    function isValidPublicMeta(data) {
+      return data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 100 &&
+             data.phone is string && data.phone.size() <= 30 &&
+             data.address is string && data.address.size() <= 200 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPublicProduct(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+             data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 80 &&
+             data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 80 &&
+             data.subcategory is string && data.subcategory.size() <= 80 &&
+             isValidUnit(data.unit) &&
+             data.sellingPrice is number && data.sellingPrice >= 0 && data.sellingPrice <= 10000000 &&
+             data.stock is number && data.stock >= 0 && data.stock <= 10000000 &&
+             data.lowStockThreshold is number && data.lowStockThreshold >= 0 && data.lowStockThreshold <= 100000 &&
+             data.priceEditable is bool &&
+             isValidImageKey(data.imageKey) &&
+             isOptionalString(data, 'imageUrl', 1000) &&
+             (!('featured' in data) || data.featured is bool) &&
+             isOptionalString(data, 'notes', 500) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // Public storefront catalog (public read, owner-only write; zero customer/private/cost data)
+    match /public_catalog/main {
+      match /meta/{metaId} {
+        allow read: if true;
+        allow create: if isSignedIn() && metaId == 'info' &&
+                         incoming().ownerUid == request.auth.uid &&
+                         incoming().keys().hasAll(['ownerUid', 'shopName', 'phone', 'address', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['ownerUid', 'shopName', 'phone', 'address', 'createdAt', 'updatedAt']) &&
+                         isValidPublicMeta(incoming());
+        allow update: if isSignedIn() && metaId == 'info' &&
+                         existing().ownerUid == request.auth.uid &&
+                         incoming().ownerUid == existing().ownerUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidPublicMeta(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['shopName', 'phone', 'address', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      match /categories/{categoryId} {
+        allow read: if true;
+        allow create: if isPublicOwner() && isValidId(categoryId) &&
+                         incoming().keys().hasAll(['name', 'discountPercent', 'imageKey', 'subcategories', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'discountPercent', 'imageKey', 'subcategories', 'createdAt', 'updatedAt']) &&
+                         isValidCategory(incoming());
+        allow update: if isPublicOwner() && isValidId(categoryId) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidCategory(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'discountPercent', 'imageKey', 'subcategories', 'updatedAt']);
+        allow delete: if isPublicOwner() && isValidId(categoryId);
+      }
+
+      match /products/{productId} {
+        allow read: if true;
+        allow create: if isPublicOwner() && isValidId(productId) &&
+                         incoming().keys().hasAll(['name', 'categoryId', 'categoryName', 'subcategory', 'unit', 'sellingPrice', 'stock', 'lowStockThreshold', 'priceEditable', 'imageKey', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'categoryId', 'categoryName', 'subcategory', 'unit', 'sellingPrice', 'stock', 'lowStockThreshold', 'priceEditable', 'imageKey', 'imageUrl', 'featured', 'notes', 'createdAt', 'updatedAt']) &&
+                         isValidPublicProduct(incoming());
+        allow update: if isPublicOwner() && isValidId(productId) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidPublicProduct(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'categoryId', 'categoryName', 'subcategory', 'unit', 'sellingPrice', 'stock', 'lowStockThreshold', 'priceEditable', 'imageKey', 'imageUrl', 'featured', 'notes', 'updatedAt']);
+        allow delete: if isPublicOwner() && isValidId(productId);
+      }
+    }
+
+    match /users/{userId} {
+      match /settings/{settingId} {
+        allow get: if isOwner(userId) && isValidId(settingId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(settingId) &&
+                         incoming().keys().hasAll(['shopName', 'phone', 'address', 'pinHash', 'pinSalt', 'defaultPrintSize', 'catalogSeeded', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['shopName', 'phone', 'address', 'pinHash', 'pinSalt', 'defaultPrintSize', 'catalogSeeded', 'memoCounter', 'lowStockThreshold', 'createdAt', 'updatedAt']) &&
+                         isValidShopSettings(incoming());
+        allow update: if isOwner(userId) && isValidId(settingId) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidShopSettings(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['shopName', 'phone', 'address', 'pinHash', 'pinSalt', 'defaultPrintSize', 'catalogSeeded', 'memoCounter', 'lowStockThreshold', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(settingId);
+      }
+
+      match /categories/{categoryId} {
+        allow get: if isOwner(userId) && isValidId(categoryId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(categoryId) &&
+                         incoming().keys().hasAll(['name', 'discountPercent', 'imageKey', 'subcategories', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'discountPercent', 'imageKey', 'subcategories', 'createdAt', 'updatedAt']) &&
+                         isValidCategory(incoming());
+        allow update: if isOwner(userId) && isValidId(categoryId) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidCategory(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'discountPercent', 'imageKey', 'subcategories', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(categoryId);
+      }
+
+      match /products/{productId} {
+        allow get: if isOwner(userId) && isValidId(productId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(productId) &&
+                         incoming().keys().hasAll(['name', 'categoryId', 'categoryName', 'subcategory', 'unit', 'purchasePrice', 'sellingPrice', 'stock', 'lowStockThreshold', 'priceEditable', 'imageKey', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'categoryId', 'categoryName', 'subcategory', 'unit', 'purchasePrice', 'sellingPrice', 'stock', 'lowStockThreshold', 'priceEditable', 'imageKey', 'imageUrl', 'localImagePath', 'featured', 'notes', 'createdAt', 'updatedAt']) &&
+                         isValidProduct(incoming());
+        allow update: if isOwner(userId) && isValidId(productId) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidProduct(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'categoryId', 'categoryName', 'subcategory', 'unit', 'purchasePrice', 'sellingPrice', 'stock', 'lowStockThreshold', 'priceEditable', 'imageKey', 'imageUrl', 'localImagePath', 'featured', 'notes', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(productId);
+      }
+
+      match /customers/{customerId} {
+        allow get: if isOwner(userId) && isValidId(customerId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(customerId) &&
+                         incoming().keys().hasAll(['name', 'phone', 'address', 'totalPurchased', 'totalDue', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'phone', 'address', 'totalPurchased', 'totalDue', 'openingDue', 'routeGroup', 'lastDueDate', 'lastMemoDate', 'createdAt', 'updatedAt']) &&
+                         isValidCustomer(incoming());
+        allow update: if isOwner(userId) && isValidId(customerId) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidCustomer(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'address', 'totalPurchased', 'totalDue', 'openingDue', 'routeGroup', 'lastDueDate', 'lastMemoDate', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(customerId);
+      }
+
+      match /memos/{memoId} {
+        allow get: if isOwner(userId) && isValidId(memoId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(memoId) &&
+                         incoming().keys().hasAll(['memoNumber', 'dateStr', 'customerId', 'customerName', 'customerPhone', 'customerAddress', 'items', 'subtotal', 'discount', 'totalAmount', 'paidAmount', 'dueAmount', 'paymentChannel', 'delivered', 'staffName', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['memoNumber', 'dateStr', 'customerId', 'customerName', 'customerPhone', 'customerAddress', 'customerRoute', 'items', 'subtotal', 'discount', 'totalAmount', 'paidAmount', 'dueAmount', 'previousDueIncluded', 'previousDueAmount', 'grandTotalWithDue', 'paymentChannel', 'dueDateStr', 'delivered', 'deliveredAt', 'staffName', 'notes', 'createdAt', 'updatedAt']) &&
+                         isValidMemo(incoming());
+        allow update: if isOwner(userId) && isValidId(memoId) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidMemo(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['memoNumber', 'dateStr', 'customerId', 'customerName', 'customerPhone', 'customerAddress', 'customerRoute', 'items', 'subtotal', 'discount', 'totalAmount', 'paidAmount', 'dueAmount', 'previousDueIncluded', 'previousDueAmount', 'grandTotalWithDue', 'paymentChannel', 'dueDateStr', 'delivered', 'deliveredAt', 'staffName', 'notes', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(memoId);
+      }
+
+      match /due_payments/{paymentId} {
+        allow get: if isOwner(userId) && isValidId(paymentId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(paymentId) &&
+                         incoming().keys().hasAll(['customerId', 'customerName', 'customerPhone', 'amount', 'previousDue', 'remainingDue', 'paymentChannel', 'dateStr', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['customerId', 'customerName', 'customerPhone', 'memoNumber', 'amount', 'previousDue', 'remainingDue', 'paymentChannel', 'dateStr', 'note', 'createdAt', 'updatedAt']) &&
+                         isValidDuePayment(incoming());
+        allow update: if isOwner(userId) && isValidId(paymentId) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidDuePayment(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['customerId', 'customerName', 'customerPhone', 'memoNumber', 'amount', 'previousDue', 'remainingDue', 'paymentChannel', 'dateStr', 'note', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(paymentId);
+      }
+
+      match /cash_transactions/{txId} {
+        allow get: if isOwner(userId) && isValidId(txId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(txId) &&
+                         incoming().keys().hasAll(['channel', 'txType', 'amount', 'note', 'dateStr', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['channel', 'txType', 'amount', 'targetChannel', 'referenceId', 'note', 'dateStr', 'createdAt', 'updatedAt']) &&
+                         isValidCashTransaction(incoming());
+        allow update: if isOwner(userId) && isValidId(txId) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidCashTransaction(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['channel', 'txType', 'amount', 'targetChannel', 'referenceId', 'note', 'dateStr', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(txId);
+      }
+
+      match /expenses/{expenseId} {
+        allow get: if isOwner(userId) && isValidId(expenseId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(expenseId) &&
+                         incoming().keys().hasAll(['title', 'category', 'amount', 'paymentChannel', 'dateStr', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['title', 'category', 'amount', 'paymentChannel', 'dateStr', 'note', 'createdAt', 'updatedAt']) &&
+                         isValidExpense(incoming());
+        allow update: if isOwner(userId) && isValidId(expenseId) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidExpense(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'amount', 'paymentChannel', 'dateStr', 'note', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(expenseId);
+      }
+
+      match /staff/{staffId} {
+        allow get: if isOwner(userId) && isValidId(staffId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(staffId) &&
+                         incoming().keys().hasAll(['name', 'role', 'phone', 'monthlySalary', 'paidSalary', 'memoCount', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'role', 'phone', 'monthlySalary', 'paidSalary', 'memoCount', 'lastPaidDate', 'createdAt', 'updatedAt']) &&
+                         isValidStaff(incoming());
+        allow update: if isOwner(userId) && isValidId(staffId) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidStaff(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'phone', 'monthlySalary', 'paidSalary', 'memoCount', 'lastPaidDate', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(staffId);
+      }
+
+      match /suppliers/{supplierId} {
+        allow get: if isOwner(userId) && isValidId(supplierId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(supplierId) &&
+                         incoming().keys().hasAll(['name', 'company', 'phone', 'totalPurchased', 'totalPaid', 'dueAmount', 'lastPurchaseDate', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'company', 'phone', 'totalPurchased', 'totalPaid', 'dueAmount', 'lastPurchaseDate', 'note', 'createdAt', 'updatedAt']) &&
+                         isValidSupplier(incoming());
+        allow update: if isOwner(userId) && isValidId(supplierId) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidSupplier(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'company', 'phone', 'totalPurchased', 'totalPaid', 'dueAmount', 'lastPurchaseDate', 'note', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(supplierId);
+      }
+    }
+  }
+}

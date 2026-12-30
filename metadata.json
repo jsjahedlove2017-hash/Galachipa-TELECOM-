@@ -1,0 +1,6 @@
+{
+  "name": "Galachipa Mart",
+  "description": "Offline-first POS, memo generator, inventory, due tracker, cashbox, and multi-device Firebase sync app for Galachipa Telecom & Mart.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
