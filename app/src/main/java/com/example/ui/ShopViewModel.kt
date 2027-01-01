@@ -166,6 +166,7 @@ class ShopViewModel(
     private var currentLocal: LocalShopData = initialLocal
     private var cloudObserverJob: Job? = null
     private var publicObserverJob: Job? = null
+    private var activeListenerMode: String? = null
 
     private val authListener = FirebaseAuth.AuthStateListener { firebaseAuth ->
         val user = firebaseAuth.currentUser
@@ -184,11 +185,14 @@ class ShopViewModel(
 
     init {
         auth.addAuthStateListener(authListener)
-        val existingUser = auth.currentUser
-        if (existingUser != null) {
-            startAuthenticatedCloudSync(existingUser.uid, existingUser.email)
-        } else {
-            startPublicCatalogListener()
+        // Fallback only if AuthStateListener has not already triggered synchronously on attach
+        if (activeListenerMode == null) {
+            val existingUser = auth.currentUser
+            if (existingUser != null) {
+                startAuthenticatedCloudSync(existingUser.uid, existingUser.email)
+            } else {
+                startPublicCatalogListener()
+            }
         }
     }
 
@@ -197,6 +201,8 @@ class ShopViewModel(
         auth.removeAuthStateListener(authListener)
         cloudObserverJob?.cancel()
         publicObserverJob?.cancel()
+        activeListenerMode = null
+        localStore.flushAndClose()
     }
 
     private fun newId(prefix: String): String =
@@ -215,6 +221,8 @@ class ShopViewModel(
     }
 
     private fun startPublicCatalogListener() {
+        if (activeListenerMode == "public" && publicObserverJob?.isActive == true) return
+        activeListenerMode = "public"
         cloudObserverJob?.cancel()
         cloudObserverJob = null
         publicObserverJob?.cancel()
@@ -256,6 +264,9 @@ class ShopViewModel(
     }
 
     private fun startAuthenticatedCloudSync(uid: String, email: String?) {
+        val targetMode = "user:$uid"
+        if (activeListenerMode == targetMode && cloudObserverJob?.isActive == true) return
+        activeListenerMode = targetMode
         publicObserverJob?.cancel()
         publicObserverJob = null
         cloudObserverJob?.cancel()
@@ -339,6 +350,7 @@ class ShopViewModel(
 
     fun onSignedOut() {
         _adminUnlocked.value = false
+        activeListenerMode = null
         _snapshot.update { it.copy(isCloudSignedIn = false, signedInEmail = null, pendingSyncCount = 0) }
         startPublicCatalogListener()
         _toastEvent.tryEmit("Google অ্যাকাউন্ট থেকে সাইন আউট হয়েছে")

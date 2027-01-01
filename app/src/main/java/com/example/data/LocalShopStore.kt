@@ -123,6 +123,10 @@ class LocalShopStore(context: Context) {
      * In-memory state updates instantly while disk writes happen atomically on an IO thread.
      */
     fun saveAsync(data: LocalShopData) {
+        if (ioExecutor.isShutdown) {
+            synchronized(lock) { saveLocked(data) }
+            return
+        }
         pendingWrite.set(data)
         ioExecutor.execute {
             val latest = pendingWrite.getAndSet(null) ?: return@execute
@@ -130,6 +134,17 @@ class LocalShopStore(context: Context) {
                 saveLocked(latest)
             }
         }
+    }
+
+    /**
+     * Flushes any coalesced pending write and shuts down the background IO executor cleanly.
+     */
+    fun flushAndClose() {
+        val pending = pendingWrite.getAndSet(null)
+        if (pending != null) {
+            synchronized(lock) { saveLocked(pending) }
+        }
+        ioExecutor.shutdown()
     }
 
     private fun saveLocked(data: LocalShopData) {
@@ -362,7 +377,7 @@ class LocalShopStore(context: Context) {
             Category(
                 id = o.optString("id"),
                 name = o.optString("name"),
-                discountPercent = o.optDouble("discountPercent", 0.0),
+                discountPercent = safeDouble(o, "discountPercent", 0.0),
                 imageKey = o.optString("imageKey", "mobile"),
                 subcategories = subs
             )
@@ -376,10 +391,10 @@ class LocalShopStore(context: Context) {
                 categoryName = o.optString("categoryName"),
                 subcategory = o.optString("subcategory"),
                 unit = ProductUnit.normalize(o.optString("unit")),
-                purchasePrice = o.optDouble("purchasePrice", 0.0),
-                sellingPrice = o.optDouble("sellingPrice", 0.0),
-                stock = o.optDouble("stock", 1000.0),
-                lowStockThreshold = o.optDouble("lowStockThreshold", 20.0),
+                purchasePrice = safeDouble(o, "purchasePrice", 0.0).coerceAtLeast(0.0),
+                sellingPrice = safeDouble(o, "sellingPrice", 0.0).coerceAtLeast(0.0),
+                stock = safeDouble(o, "stock", 1000.0).coerceAtLeast(0.0),
+                lowStockThreshold = safeDouble(o, "lowStockThreshold", 20.0).coerceAtLeast(0.0),
                 priceEditable = o.optBoolean("priceEditable", false),
                 imageKey = o.optString("imageKey", "mobile"),
                 imageUrl = o.optString("imageUrl").takeIf { it.isNotBlank() },
@@ -555,6 +570,11 @@ class LocalShopStore(context: Context) {
             pendingLocalChanges = root.optInt("pendingLocalChanges", 0),
             lastSyncedUid = root.optString("lastSyncedUid").takeIf { it.isNotBlank() }
         )
+    }
+
+    private fun safeDouble(obj: JSONObject, key: String, fallback: Double): Double {
+        val value = obj.optDouble(key, fallback)
+        return if (value.isNaN() || value.isInfinite()) fallback else value
     }
 
     private fun <T> decodeList(arr: JSONArray?, mapper: (JSONObject) -> T): List<T> {

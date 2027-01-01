@@ -41,7 +41,7 @@ import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Print
-import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -1068,7 +1068,7 @@ fun MemoScreen(
                 EmptyStateCard(
                     title = "মেমো হিস্ট্রি ও বাকির হিসাব সুরক্ষিত",
                     message = "কাস্টমারের ফোন নম্বর, ঠিকানা ও পুরাতন মেমো হিস্ট্রি শুধুমাত্র অ্যাডমিন প্যানেলে লগইন করলে দেখা যাবে।",
-                    icon = Icons.Rounded.ReceiptLong
+                    icon = Icons.AutoMirrored.Rounded.ReceiptLong
                 )
             }
         } else {
@@ -1158,7 +1158,7 @@ fun MemoScreen(
                     EmptyStateCard(
                         title = "কোনো মেমো পাওয়া যায়নি",
                         message = if (historyStatusFilter == "UNDELIVERED") "সব মেমোর ডেলিভারি সম্পন্ন হয়েছে।" else "ফিল্টার বদলান অথবা নতুন মেমো তৈরি করুন।",
-                        icon = Icons.Rounded.ReceiptLong
+                        icon = Icons.AutoMirrored.Rounded.ReceiptLong
                     )
                 }
             } else {

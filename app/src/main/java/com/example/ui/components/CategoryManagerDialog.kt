@@ -41,7 +41,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -215,7 +215,7 @@ fun CategoryManagerDialog(
                             label = { Text("মেইন ক্যাটাগরি") },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = catMenuExpanded) },
                             modifier = Modifier
-                                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                                 .fillMaxWidth()
                                 .testTag("cat_manager_main_dropdown")
                         )
@@ -665,7 +665,7 @@ fun CategoryManagerDialog(
                                     label = { Text("টার্গেট ক্যাটাগরি") },
                                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = targetMenuExpanded) },
                                     modifier = Modifier
-                                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                                         .fillMaxWidth()
                                 )
                                 ExposedDropdownMenu(

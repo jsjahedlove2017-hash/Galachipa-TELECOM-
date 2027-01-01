@@ -41,7 +41,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
@@ -57,7 +57,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -326,7 +326,7 @@ fun BulkImportDialog(
                                         modifier = Modifier.testTag("bulk_preview_sample_pdf_btn")
                                     ) {
                                         Icon(
-                                            Icons.Rounded.OpenInNew,
+                                            Icons.AutoMirrored.Rounded.OpenInNew,
                                             contentDescription = "স্যাম্পল PDF দেখুন",
                                             tint = NeonCyan,
                                             modifier = Modifier.size(20.dp)
@@ -798,7 +798,7 @@ private fun BulkRowEditDialog(
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = catExpanded) },
                         singleLine = true,
                         modifier = Modifier
-                            .menuAnchor(MenuAnchorType.PrimaryEditable)
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable)
                             .fillMaxWidth()
                     )
                     ExposedDropdownMenu(

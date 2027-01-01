@@ -20,6 +20,7 @@ import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import android.util.Xml
 import androidx.core.content.FileProvider
+import androidx.core.graphics.scale
 import com.example.data.Memo
 import com.example.data.PaymentChannel
 import com.example.data.PrintSize
@@ -73,7 +74,7 @@ object LocalImageStore {
             val ratio = maxDim.toFloat() / longest.toFloat()
             val scaledW = (decoded.width * ratio).roundToInt().coerceAtLeast(1)
             val scaledH = (decoded.height * ratio).roundToInt().coerceAtLeast(1)
-            Bitmap.createScaledBitmap(decoded, scaledW, scaledH, true).also {
+            decoded.scale(scaledW, scaledH, filter = true).also {
                 if (it !== decoded) decoded.recycle()
             }
         } else {

@@ -30,9 +30,9 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LockReset
 import androidx.compose.material.icons.rounded.Payments
-import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -180,7 +180,7 @@ fun AdminOpsTab(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Rounded.TrendingUp, contentDescription = "আয় ও প্রফিট", tint = GoldLight, modifier = Modifier.size(18.dp))
+                                Icon(Icons.AutoMirrored.Rounded.TrendingUp, contentDescription = "আয় ও প্রফিট", tint = GoldLight, modifier = Modifier.size(18.dp))
                                 Text(
                                     "সেল, আয় ও প্রফিট রিপোর্ট",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
@@ -249,7 +249,7 @@ fun AdminOpsTab(
                                 title = "চলতি মাসের খরচ",
                                 value = Formatters.taka(snapshot.monthExpenses),
                                 accent = GoldLight,
-                                icon = Icons.Rounded.ReceiptLong,
+                                icon = Icons.AutoMirrored.Rounded.ReceiptLong,
                                 subtitle = "মোট: ${Formatters.taka(snapshot.totalExpensesAll)}",
                                 modifier = Modifier.weight(1f)
                             )

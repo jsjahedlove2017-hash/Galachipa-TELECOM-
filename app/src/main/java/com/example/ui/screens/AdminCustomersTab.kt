@@ -34,7 +34,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.LocalShipping
-import androidx.compose.material.icons.rounded.MergeType
+import androidx.compose.material.icons.automirrored.rounded.MergeType
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.PersonAdd
@@ -299,7 +299,7 @@ fun AdminCustomersTab(
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.height(48.dp).testTag("merge_duplicates_button")
                         ) {
-                            Icon(Icons.Rounded.MergeType, contentDescription = "মার্জ", modifier = Modifier.size(16.dp))
+                            Icon(Icons.AutoMirrored.Rounded.MergeType, contentDescription = "মার্জ", modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("মার্জ করুন")
                         }

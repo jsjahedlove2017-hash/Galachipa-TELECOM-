@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.core.net.toUri
 import com.example.R
 import java.text.DecimalFormat
 import java.text.SimpleDateFormat
@@ -85,7 +86,7 @@ object Formatters {
             return
         }
         try {
-            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$clean"))
+            val intent = Intent(Intent.ACTION_DIAL, "tel:$clean".toUri())
             context.startActivity(intent)
         } catch (_: Exception) {
             Toast.makeText(context, "ডায়ালার খোলা যায়নি", Toast.LENGTH_SHORT).show()
@@ -100,7 +101,7 @@ object Formatters {
         }
         val recipient = valid.joinToString(";")
         try {
-            val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$recipient")).apply {
+            val intent = Intent(Intent.ACTION_SENDTO, "smsto:$recipient".toUri()).apply {
                 putExtra("sms_body", message)
             }
             context.startActivity(intent)

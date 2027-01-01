@@ -11,6 +11,8 @@ import android.graphics.pdf.PdfDocument
 import android.util.Base64
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.graphics.toColorInt
+import androidx.core.graphics.withClip
 import com.example.R
 import com.example.data.Category
 import com.example.data.ProductUnit
@@ -165,16 +167,16 @@ object SampleImportTemplateGenerator {
         }.getOrNull() ?: Typeface.DEFAULT
         val bnBold = Typeface.create(bnFont, Typeface.BOLD)
 
-        val navy = Color.parseColor("#0A162E")
-        val navySoft = Color.parseColor("#132344")
-        val cyan = Color.parseColor("#0284C7")
-        val gold = Color.parseColor("#D4A138")
-        val goldLightBg = Color.parseColor("#FFFBEB")
-        val slateDark = Color.parseColor("#0F172A")
-        val slateMuted = Color.parseColor("#475569")
-        val borderGray = Color.parseColor("#CBD5E1")
-        val zebraBg = Color.parseColor("#F8FAFC")
-        val headerBg = Color.parseColor("#EEF2F7")
+        val navy = "#0A162E".toColorInt()
+        val navySoft = "#132344".toColorInt()
+        val cyan = "#0284C7".toColorInt()
+        val gold = "#D4A138".toColorInt()
+        val goldLightBg = "#FFFBEB".toColorInt()
+        val slateDark = "#0F172A".toColorInt()
+        val slateMuted = "#475569".toColorInt()
+        val borderGray = "#CBD5E1".toColorInt()
+        val zebraBg = "#F8FAFC".toColorInt()
+        val headerBg = "#EEF2F7".toColorInt()
 
         val fill = Paint(Paint.ANTI_ALIAS_FLAG)
         val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -204,10 +206,9 @@ object SampleImportTemplateGenerator {
         if (logoBmp != null) {
             val dest = RectF(pad, logoTop, pad + logoSize, logoTop + logoSize)
             val clip = Path().apply { addRoundRect(dest, 8f, 8f, Path.Direction.CW) }
-            canvas.save()
-            canvas.clipPath(clip)
-            canvas.drawBitmap(logoBmp, null, dest, Paint(Paint.FILTER_BITMAP_FLAG))
-            canvas.restore()
+            canvas.withClip(clip) {
+                drawBitmap(logoBmp, null, dest, Paint(Paint.FILTER_BITMAP_FLAG))
+            }
             logoBmp.recycle()
         }
 
@@ -217,7 +218,7 @@ object SampleImportTemplateGenerator {
             titleX,
             34f,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#FDE68A")
+                color = "#FDE68A".toColorInt()
                 textSize = 18f
                 typeface = bnBold
             }
@@ -227,7 +228,7 @@ object SampleImportTemplateGenerator {
             titleX,
             52f,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#E2E8F0")
+                color = "#E2E8F0".toColorInt()
                 textSize = 9.5f
                 typeface = bnFont
             }
@@ -237,7 +238,7 @@ object SampleImportTemplateGenerator {
             titleX,
             71f,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#7DD3FC")
+                color = "#7DD3FC".toColorInt()
                 textSize = 11f
                 typeface = bnBold
             }
@@ -334,12 +335,12 @@ object SampleImportTemplateGenerator {
             typeface = bnBold
         }
         val hEnPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#93C5FD")
+            color = "#93C5FD".toColorInt()
             textSize = 6.9f
             typeface = bnFont
         }
         val vertWhite = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#334155")
+            color = "#334155".toColorInt()
             strokeWidth = 0.6f
         }
         headers.forEachIndexed { idx, (bn, en) ->
@@ -443,9 +444,9 @@ object SampleImportTemplateGenerator {
         cards.forEachIndexed { i, (title, pct, hint) ->
             val cx = pad + i * (cardW + cardGap)
             val rect = RectF(cx, y, cx + cardW, y + 58f)
-            fill.color = Color.parseColor("#F0F9FF")
+            fill.color = "#F0F9FF".toColorInt()
             canvas.drawRoundRect(rect, 8f, 8f, fill)
-            stroke.color = Color.parseColor("#BAE6FD")
+            stroke.color = "#BAE6FD".toColorInt()
             canvas.drawRoundRect(rect, 8f, 8f, stroke)
             canvas.drawText(title, cx + 10f, y + 18f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = navy; textSize = 9.0f; typeface = bnBold })
             canvas.drawText("ডিফল্ট ডিসকাউন্ট: $pct", cx + 10f, y + 34f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = cyan; textSize = 9.5f; typeface = bnBold })

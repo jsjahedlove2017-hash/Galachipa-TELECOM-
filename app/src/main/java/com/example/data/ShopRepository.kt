@@ -34,26 +34,23 @@ class ShopRepository(
     companion object {
         private const val TAG = "ShopRepo"
 
-        @Volatile
-        private var configuredDb: FirebaseFirestore? = null
+        private val initializedDbIds = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
         fun getInstance(context: Context): ShopRepository {
             val dbId = context.applicationContext.getString(R.string.firestore_database_id)
-            val firestore = configuredDb ?: synchronized(this) {
-                configuredDb ?: FirebaseFirestore.getInstance(dbId).also { instance ->
-                    try {
-                        val settings = FirebaseFirestoreSettings.Builder()
-                            .setLocalCacheSettings(
-                                persistentCacheSettings {
-                                    setSizeBytes(100L * 1024L * 1024L)
-                                }
-                            )
-                            .build()
-                        instance.firestoreSettings = settings
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Firestore settings already initialized: ${e.message}")
-                    }
-                    configuredDb = instance
+            val firestore = FirebaseFirestore.getInstance(dbId)
+            if (initializedDbIds.add(dbId)) {
+                try {
+                    val settings = FirebaseFirestoreSettings.Builder()
+                        .setLocalCacheSettings(
+                            persistentCacheSettings {
+                                setSizeBytes(100L * 1024L * 1024L)
+                            }
+                        )
+                        .build()
+                    firestore.firestoreSettings = settings
+                } catch (e: Exception) {
+                    Log.w(TAG, "Firestore settings already initialized: ${e.message}")
                 }
             }
             return ShopRepository(firestore)

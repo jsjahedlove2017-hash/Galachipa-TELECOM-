@@ -1,7 +1,7 @@
 {
   "firestore": [
     {
-      "database": "ai-studio-android-galachip-fbfa85d9-f850-45f3-b93b-d1a6a590b898",
+      "database": "ai-studio-android-galachip-7e7c28aa-ef14-4914-9ca8-7cea6464f6fe",
       "rules": "firestore.rules"
     }
   ],

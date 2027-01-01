@@ -20,6 +20,9 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.toColorInt
+import androidx.core.graphics.withTranslation
 import com.example.R
 import com.example.data.Memo
 import com.example.data.PaymentChannel
@@ -43,21 +46,21 @@ import kotlin.math.roundToInt
  */
 object BrandedMemoRenderer {
 
-    private val ROYAL_DARK = Color.parseColor("#042266")
-    private val ROYAL_BLUE = Color.parseColor("#083B9A")
-    private val SKY_BLUE = Color.parseColor("#0284C7")
-    private val SKY_LIGHT = Color.parseColor("#60C6FF")
-    private val GOLD_BRIGHT = Color.parseColor("#FFD400")
-    private val GOLD_DEEP = Color.parseColor("#F5B800")
-    private val BORDER_BLUE = Color.parseColor("#1648A8")
-    private val ROW_ALT = Color.parseColor("#F1F6FF")
-    private val SOFT_GLOW = Color.parseColor("#EBF4FF")
-    private val GREEN_TEXT = Color.parseColor("#047857")
-    private val GREEN_BG = Color.parseColor("#E8FBF3")
-    private val CRIMSON_TEXT = Color.parseColor("#BE123C")
-    private val CRIMSON_BG = Color.parseColor("#FFF0F3")
-    private val AMBER_TEXT = Color.parseColor("#92400E")
-    private val AMBER_BG = Color.parseColor("#FFF8E1")
+    private val ROYAL_DARK = "#042266".toColorInt()
+    private val ROYAL_BLUE = "#083B9A".toColorInt()
+    private val SKY_BLUE = "#0284C7".toColorInt()
+    private val SKY_LIGHT = "#60C6FF".toColorInt()
+    private val GOLD_BRIGHT = "#FFD400".toColorInt()
+    private val GOLD_DEEP = "#F5B800".toColorInt()
+    private val BORDER_BLUE = "#1648A8".toColorInt()
+    private val ROW_ALT = "#F1F6FF".toColorInt()
+    private val SOFT_GLOW = "#EBF4FF".toColorInt()
+    private val GREEN_TEXT = "#047857".toColorInt()
+    private val GREEN_BG = "#E8FBF3".toColorInt()
+    private val CRIMSON_TEXT = "#BE123C".toColorInt()
+    private val CRIMSON_BG = "#FFF0F3".toColorInt()
+    private val AMBER_TEXT = "#92400E".toColorInt()
+    private val AMBER_BG = "#FFF8E1".toColorInt()
 
     private const val DISPLAY_ADDRESS = "গলাচিপা কলেজপাড়া, গলাচিপা, পটুয়াখালী"
     private const val DISPLAY_PHONE = "01791-699610"
@@ -209,7 +212,7 @@ object BrandedMemoRenderer {
                 signatureH + footerH + 14f * s
         ).toInt().coerceAtLeast((620 * s).roundToInt())
 
-        val bitmap = Bitmap.createBitmap(width, totalHeight, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(width, totalHeight)
         val canvas = Canvas(bitmap)
         canvas.drawColor(Color.WHITE)
 
@@ -497,10 +500,9 @@ object BrandedMemoRenderer {
 
                 // Wrapped Description drawn via StaticLayout vertically centered
                 val layout = rowLayouts[idx]
-                canvas.save()
-                canvas.translate(colDescX + 7f * s, rRect.centerY() - layout.height / 2f)
-                layout.draw(canvas)
-                canvas.restore()
+                canvas.withTranslation(colDescX + 7f * s, rRect.centerY() - layout.height / 2f) {
+                    layout.draw(this)
+                }
 
                 val qtyText = "${Formatters.qty(item.qty)} ${item.unit}"
                 canvas.drawText(qtyText, (colQtyX + colRateX) / 2f, midY, qtyPaint)
@@ -519,10 +521,9 @@ object BrandedMemoRenderer {
         canvas.drawRect(totalRect, borderPaint)
         canvas.drawLine(colAmtX, totalRect.top, colAmtX, totalRect.bottom, borderPaint)
 
-        canvas.save()
-        canvas.translate(pad + 8f * s, totalRect.centerY() - inWordsLayout.height / 2f)
-        inWordsLayout.draw(canvas)
-        canvas.restore()
+        canvas.withTranslation(pad + 8f * s, totalRect.centerY() - inWordsLayout.height / 2f) {
+            inWordsLayout.draw(this)
+        }
 
         canvas.drawText(
             "Total:",
@@ -710,7 +711,7 @@ object BrandedMemoRenderer {
             lineTo(cx + 2f * s, y + 82f * s)
             close()
         }
-        canvas.drawPath(backPath, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#CBD5E1") })
+        canvas.drawPath(backPath, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = "#CBD5E1".toColorInt() })
 
         // Main blue shopping bag trapezoid
         val bagPath = Path().apply {
@@ -932,15 +933,20 @@ object BrandedMemoRenderer {
                 val resolver = context.contentResolver
                 val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
                     ?: error("ছবি সংরক্ষণের জায়গা পাওয়া যায়নি")
-                resolver.openOutputStream(uri)?.use { out ->
-                    if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
-                        error("PNG কম্প্রেস করা যায়নি")
-                    }
-                } ?: error("ফাইল লেখা যায়নি")
-                values.clear()
-                values.put(MediaStore.Images.Media.IS_PENDING, 0)
-                resolver.update(uri, values, null, null)
-                fileName to uri
+                try {
+                    resolver.openOutputStream(uri)?.use { out ->
+                        if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                            error("PNG কম্প্রেস করা যায়নি")
+                        }
+                    } ?: error("ফাইল লেখা যায়নি")
+                    values.clear()
+                    values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                    resolver.update(uri, values, null, null)
+                    fileName to uri
+                } catch (e: Exception) {
+                    runCatching { resolver.delete(uri, null, null) }
+                    throw e
+                }
             } else {
                 // API < 29 safe fallback inside app cache + FileProvider
                 val dir = File(context.cacheDir, "memos").apply { mkdirs() }
@@ -959,11 +965,14 @@ object BrandedMemoRenderer {
      */
     fun exportPngToCache(context: Context, memo: Memo, printSize: PrintSize): Result<Uri> = runCatching {
         val bitmap = render(context, memo, printSize, highRes = true)
-        val dir = File(context.cacheDir, "memos").apply { mkdirs() }
-        val file = File(dir, fileNameFor(memo, "png"))
-        FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        if (!bitmap.isRecycled) bitmap.recycle()
-        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        try {
+            val dir = File(context.cacheDir, "memos").apply { mkdirs() }
+            val file = File(dir, fileNameFor(memo, "png"))
+            FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        } finally {
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
     }
 
     /**
@@ -971,10 +980,13 @@ object BrandedMemoRenderer {
      */
     fun exportJpgToCache(context: Context, memo: Memo, printSize: PrintSize): Result<Uri> = runCatching {
         val bitmap = render(context, memo, printSize, highRes = true)
-        val dir = File(context.cacheDir, "memos").apply { mkdirs() }
-        val file = File(dir, fileNameFor(memo, "jpg"))
-        FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
-        if (!bitmap.isRecycled) bitmap.recycle()
-        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        try {
+            val dir = File(context.cacheDir, "memos").apply { mkdirs() }
+            val file = File(dir, fileNameFor(memo, "jpg"))
+            FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        } finally {
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
     }
 }

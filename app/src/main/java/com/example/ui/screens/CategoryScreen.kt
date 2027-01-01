@@ -72,6 +72,7 @@ import com.example.ui.theme.SpaceGrotesk
 import com.example.ui.theme.TextOnGold
 import com.example.ui.theme.TextOnNeon
 import com.example.ui.theme.TextSecondary
+import androidx.core.content.edit
 import com.example.util.Formatters
 
 private const val PREFS_UI = "galachipa_ui_prefs"
@@ -92,7 +93,7 @@ fun CategoryScreen(
     }
     val setViewMode: (Boolean) -> Unit = { grid ->
         isGridView = grid
-        uiPrefs.edit().putString(KEY_CATALOG_VIEW_MODE, if (grid) "grid" else "list").apply()
+        uiPrefs.edit { putString(KEY_CATALOG_VIEW_MODE, if (grid) "grid" else "list") }
     }
 
     var searchQuery by remember { mutableStateOf("") }

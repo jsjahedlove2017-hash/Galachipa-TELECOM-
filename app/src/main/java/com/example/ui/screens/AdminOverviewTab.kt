@@ -22,9 +22,9 @@ import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Payments
-import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -128,7 +128,7 @@ fun AdminOverviewTab(
                     title = "আজকের সেল সংখ্যা",
                     value = "${snapshot.todayMemoCount} টি",
                     accent = NeonCyan,
-                    icon = Icons.Rounded.ReceiptLong,
+                    icon = Icons.AutoMirrored.Rounded.ReceiptLong,
                     subtitle = "মোট মেমো: ${snapshot.memos.size} টি",
                     modifier = Modifier.weight(1f)
                 )
@@ -136,7 +136,7 @@ fun AdminOverviewTab(
                     title = "আজকের মোট বিক্রি",
                     value = Formatters.taka(snapshot.todaySales),
                     accent = GoldLight,
-                    icon = Icons.Rounded.TrendingUp,
+                    icon = Icons.AutoMirrored.Rounded.TrendingUp,
                     subtitle = "ক্যাশ আয়: ${Formatters.taka(snapshot.todayCashCollected)}",
                     modifier = Modifier.weight(1f)
                 )
@@ -301,7 +301,7 @@ fun AdminOverviewTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Rounded.TrendingUp, contentDescription = "লাভ-খরচ রিপোর্ট", tint = EmeraldPaid)
+                            Icon(Icons.AutoMirrored.Rounded.TrendingUp, contentDescription = "লাভ-খরচ রিপোর্ট", tint = EmeraldPaid)
                             Text("মোট আয়, লাভ ও খরচ রিপোর্ট", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = GoldLight)
                         }
                     }
