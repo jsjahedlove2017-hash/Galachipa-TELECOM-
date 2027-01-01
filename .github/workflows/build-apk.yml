@@ -113,23 +113,59 @@ jobs:
             cp .env.example .env
           fi
 
-      - name: Prepare google-services.json (real config, secret, or CI placeholder)
+      - name: Prepare google-services.json (secret, real config, or CI placeholder)
         shell: bash
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          if [ -s app/google-services.json ] && python3 -m json.tool app/google-services.json > /dev/null 2>&1; then
+          if [ -n "${GOOGLE_SERVICES_JSON//[[:space:]]/}" ]; then
+            python3 - <<'PY'
+          import base64, json, os, sys
+
+          raw = os.environ.get("GOOGLE_SERVICES_JSON", "").lstrip("\ufeff").strip()
+          mode = ""
+          if raw.startswith("{"):
+              decoded_text = raw
+              mode = "raw"
+          else:
+              compact = "".join(raw.split())
+              try:
+                  decoded_bytes = base64.b64decode(compact, validate=True)
+              except Exception:
+                  # Retry non-strict decode in case of harmless formatting characters
+                  try:
+                      decoded_bytes = base64.b64decode(compact)
+                  except Exception as exc:
+                      print(f"::error::GOOGLE_SERVICES_JSON secret is neither valid raw JSON nor valid base64 ({exc.__class__.__name__}).", file=sys.stderr)
+                      sys.exit(1)
+              try:
+                  decoded_text = decoded_bytes.decode("utf-8").lstrip("\ufeff").strip()
+              except Exception as exc:
+                  print(f"::error::Decoded GOOGLE_SERVICES_JSON secret is not valid UTF-8 ({exc.__class__.__name__}).", file=sys.stderr)
+                  sys.exit(1)
+              mode = "base64"
+
+          try:
+              data = json.loads(decoded_text)
+          except Exception as exc:
+              print(f"::error::GOOGLE_SERVICES_JSON secret did not parse as valid JSON ({exc.__class__.__name__}).", file=sys.stderr)
+              sys.exit(1)
+
+          if not isinstance(data, dict) or not isinstance(data.get("project_info"), dict) or not isinstance(data.get("client"), list) or len(data["client"]) == 0:
+              print("::error::GOOGLE_SERVICES_JSON secret is missing required project_info or client entries.", file=sys.stderr)
+              sys.exit(1)
+
+          os.makedirs("app", exist_ok=True)
+          with open("app/google-services.json", "w", encoding="utf-8") as out:
+              json.dump(data, out, indent=2)
+              out.write("\n")
+
+          print(f"Wrote and validated app/google-services.json from GOOGLE_SERVICES_JSON secret (mode={mode}).")
+          PY
+          elif [ -s app/google-services.json ] && python3 -c 'import json,sys; d=json.load(open("app/google-services.json",encoding="utf-8")); assert isinstance(d.get("project_info"),dict) and isinstance(d.get("client"),list) and len(d["client"])>0' > /dev/null 2>&1; then
             echo "Using valid repository app/google-services.json"
-          elif [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            if printf '%s' "$GOOGLE_SERVICES_JSON" | tr -d '\r\n\t ' | grep -q '^{'; then
-              printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-            else
-              printf '%s' "$GOOGLE_SERVICES_JSON" | base64 --decode > app/google-services.json
-            fi
-            python3 -m json.tool app/google-services.json > /dev/null
-            echo "Wrote and validated app/google-services.json from GOOGLE_SERVICES_JSON secret"
           else
-            echo "::warning::app/google-services.json not found or invalid; using CI placeholder so assembleDebug succeeds without manual edits. Add GOOGLE_SERVICES_JSON secret for live Firebase sync."
+            echo "::warning::GOOGLE_SERVICES_JSON secret and valid app/google-services.json not found; using CI placeholder so assembleDebug succeeds without manual edits. Add GOOGLE_SERVICES_JSON secret for live Firebase sync."
             cat > app/google-services.json <<'EOF'
           {
             "project_info": {
