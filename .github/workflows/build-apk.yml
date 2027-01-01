@@ -78,13 +78,29 @@ jobs:
       - name: Prepare debug keystore
         shell: bash
         run: |
-          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
-            base64 --decode debug.keystore.base64 > debug.keystore
+          if [ ! -s debug.keystore ] && [ -s debug.keystore.base64 ]; then
+            echo "Decoding debug.keystore from debug.keystore.base64"
+            base64 --decode debug.keystore.base64 > debug.keystore || rm -f debug.keystore
           fi
           if [ ! -s debug.keystore ]; then
-            echo "::error::debug.keystore is missing or empty (expected debug.keystore or debug.keystore.base64 in repo root)."
+            echo "::warning::debug.keystore and debug.keystore.base64 not found or empty; generating a temporary CI debug.keystore with keytool."
+            keytool -genkeypair -noprompt \
+              -keystore debug.keystore \
+              -storetype JKS \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          if [ ! -s debug.keystore ]; then
+            echo "::error::Failed to prepare debug.keystore."
             exit 1
           fi
+          cp -f debug.keystore app/debug.keystore
+          echo "Prepared debug.keystore and app/debug.keystore"
           chmod +x gradlew
 
       - name: Prepare .env fallback
