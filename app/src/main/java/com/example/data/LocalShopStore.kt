@@ -22,7 +22,8 @@ data class LocalShopData(
     val cartItems: List<MemoItem> = emptyList(),
     val routeGroups: List<String> = emptyList(),
     val pendingLocalChanges: Int = 0,
-    val lastSyncedUid: String? = null
+    val lastSyncedUid: String? = null,
+    val lastSyncedAt: String? = null
 )
 
 /**
@@ -166,6 +167,7 @@ class LocalShopStore(context: Context) {
         root.put("version", SCHEMA_VERSION)
         root.put("pendingLocalChanges", data.pendingLocalChanges)
         data.lastSyncedUid?.let { root.put("lastSyncedUid", it) }
+        data.lastSyncedAt?.let { root.put("lastSyncedAt", it) }
 
         root.put("settings", JSONObject().apply {
             val s = data.settings
@@ -568,7 +570,8 @@ class LocalShopStore(context: Context) {
             cartItems = cartItems,
             routeGroups = routeGroups.distinct(),
             pendingLocalChanges = root.optInt("pendingLocalChanges", 0),
-            lastSyncedUid = root.optString("lastSyncedUid").takeIf { it.isNotBlank() }
+            lastSyncedUid = root.optString("lastSyncedUid").takeIf { it.isNotBlank() },
+            lastSyncedAt = root.optString("lastSyncedAt").takeIf { it.isNotBlank() }
         )
     }
 

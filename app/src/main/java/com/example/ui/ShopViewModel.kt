@@ -45,12 +45,23 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.util.UUID
 
+enum class CloudSyncState {
+    IDLE,
+    SYNCING,
+    SYNCED,
+    FAILED
+}
+
 data class ShopSnapshot(
     val loaded: Boolean = true,
     val error: String? = null,
     val isCloudSignedIn: Boolean = false,
     val signedInEmail: String? = null,
     val syncingCloud: Boolean = false,
+    val cloudSyncState: CloudSyncState = CloudSyncState.IDLE,
+    val cloudSyncError: String? = null,
+    val lastSyncedAt: String? = null,
+    val authError: String? = null,
     val pendingLocalChanges: Int = 0,
     val settings: ShopSettings? = null,
     val categories: List<Category> = emptyList(),
@@ -173,7 +184,10 @@ class ShopViewModel(
         _snapshot.update {
             it.copy(
                 isCloudSignedIn = user != null,
-                signedInEmail = user?.email
+                signedInEmail = user?.email,
+                authError = if (user != null) null else it.authError,
+                cloudSyncState = if (user == null) CloudSyncState.IDLE else it.cloudSyncState,
+                cloudSyncError = if (user == null) null else it.cloudSyncError
             )
         }
         if (user != null) {
@@ -208,14 +222,43 @@ class ShopViewModel(
     private fun newId(prefix: String): String =
         "${prefix}_${UUID.randomUUID().toString().replace("-", "").take(16)}"
 
-    private fun persistLocal(updated: LocalShopData, firestorePending: Int = _snapshot.value.pendingSyncCount) {
+    private fun friendlySyncError(error: Throwable?): String {
+        val raw = error?.let { "${it::class.java.simpleName}: ${it.message.orEmpty()}" }.orEmpty().lowercase()
+        return when {
+            "permission_denied" in raw || "insufficient permissions" in raw ->
+                "Firestore অনুমতি সমস্যা (SHA-1/Auth বা রুলস চেক করুন)"
+            "unavailable" in raw || "network" in raw || "offline" in raw || "timeout" in raw || "unknownhost" in raw ->
+                "নেটওয়ার্ক নেই — অনলাইনে এলেই অটো-সিঙ্ক হবে"
+            "unauthenticated" in raw ->
+                "সেশন শেষ হয়ে গেছে — আবার Google Sign-In করুন"
+            error?.localizedMessage?.isNotBlank() == true ->
+                error.localizedMessage.orEmpty()
+            else ->
+                "ক্লাউড সিঙ্ক ব্যর্থ হয়েছে (অফলাইন ডেটা সুরক্ষিত আছে)"
+        }
+    }
+
+    fun setAuthError(message: String?) {
+        _snapshot.update { it.copy(authError = message) }
+    }
+
+    private fun persistLocal(
+        updated: LocalShopData,
+        firestorePending: Int = _snapshot.value.pendingSyncCount,
+        syncing: Boolean = _snapshot.value.syncingCloud,
+        syncState: CloudSyncState = _snapshot.value.cloudSyncState,
+        syncError: String? = _snapshot.value.cloudSyncError
+    ) {
         currentLocal = updated
         val user = auth.currentUser
         _snapshot.value = updated.toSnapshot(
             isSignedIn = user != null,
             email = user?.email,
             firestorePending = firestorePending,
-            syncing = _snapshot.value.syncingCloud
+            syncing = syncing,
+            syncState = syncState,
+            syncError = syncError,
+            authError = _snapshot.value.authError
         )
         localStore.saveAsync(updated)
     }
@@ -271,26 +314,90 @@ class ShopViewModel(
         publicObserverJob = null
         cloudObserverJob?.cancel()
         cloudObserverJob = viewModelScope.launch {
-            _snapshot.update { it.copy(syncingCloud = true, isCloudSignedIn = true, signedInEmail = email) }
+            _snapshot.update {
+                it.copy(
+                    syncingCloud = true,
+                    cloudSyncState = CloudSyncState.SYNCING,
+                    cloudSyncError = null,
+                    isCloudSignedIn = true,
+                    signedInEmail = email,
+                    authError = null
+                )
+            }
+            var initialSyncFailed = false
             try {
                 if (currentLocal.pendingLocalChanges > 0) {
                     val pushRes = repository.pushLocalDataToCloud(uid, currentLocal)
                     if (pushRes.isSuccess) {
-                        persistLocal(currentLocal.copy(pendingLocalChanges = 0, lastSyncedUid = uid))
+                        val syncedAt = Formatters.nowDateTimeStr()
+                        persistLocal(
+                            currentLocal.copy(
+                                pendingLocalChanges = 0,
+                                lastSyncedUid = uid,
+                                lastSyncedAt = syncedAt
+                            ),
+                            syncing = false,
+                            syncState = CloudSyncState.SYNCED,
+                            syncError = null
+                        )
+                        _toastEvent.tryEmit("পেন্ডিং ডেটা ক্লাউডে অটো-সিঙ্ক সম্পন্ন হয়েছে")
+                    } else {
+                        initialSyncFailed = true
+                        val errMsg = friendlySyncError(pushRes.exceptionOrNull())
+                        _snapshot.update {
+                            it.copy(
+                                syncingCloud = false,
+                                cloudSyncState = CloudSyncState.FAILED,
+                                cloudSyncError = errMsg
+                            )
+                        }
                     }
                 } else {
-                    repository.ensureSeeded(uid)
-                    if (currentLocal.lastSyncedUid != uid) {
-                        repository.mirrorPublicCatalog(uid, currentLocal.categories, currentLocal.products)
-                        persistLocal(currentLocal.copy(lastSyncedUid = uid))
+                    val seedRes = repository.ensureSeeded(uid)
+                    if (seedRes.isFailure) {
+                        initialSyncFailed = true
+                        val errMsg = friendlySyncError(seedRes.exceptionOrNull())
+                        _snapshot.update {
+                            it.copy(
+                                syncingCloud = false,
+                                cloudSyncState = CloudSyncState.FAILED,
+                                cloudSyncError = errMsg
+                            )
+                        }
+                    } else {
+                        if (currentLocal.lastSyncedUid != uid) {
+                            repository.mirrorPublicCatalog(uid, currentLocal.categories, currentLocal.products)
+                        }
+                        val syncedAt = Formatters.nowDateTimeStr()
+                        persistLocal(
+                            currentLocal.copy(lastSyncedUid = uid, lastSyncedAt = syncedAt),
+                            syncing = false,
+                            syncState = CloudSyncState.SYNCED,
+                            syncError = null
+                        )
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                initialSyncFailed = true
                 Log.w("ShopVM", "Initial cloud sync deferred (offline?): ${e.message}")
+                _snapshot.update {
+                    it.copy(
+                        syncingCloud = false,
+                        cloudSyncState = CloudSyncState.FAILED,
+                        cloudSyncError = friendlySyncError(e)
+                    )
+                }
             } finally {
-                _snapshot.update { it.copy(syncingCloud = false) }
+                if (!initialSyncFailed && _snapshot.value.syncingCloud) {
+                    _snapshot.update {
+                        it.copy(
+                            syncingCloud = false,
+                            cloudSyncState = if (it.cloudSyncState == CloudSyncState.SYNCING) CloudSyncState.SYNCED else it.cloudSyncState
+                        )
+                    }
+                }
             }
 
             val streamA = combine(
@@ -316,6 +423,11 @@ class ShopViewModel(
             combine(streamA, streamB) { a, b ->
                 val pending = a.second.second + a.third.second + a.fourth.second + a.fifth.second +
                     b.first.second + b.second.second + b.third.second + b.fourth.second + b.fifth.second
+                val syncedNow = if (pending == 0 && currentLocal.pendingLocalChanges == 0) {
+                    Formatters.nowDateTimeStr()
+                } else {
+                    currentLocal.lastSyncedAt
+                }
                 val merged = currentLocal.copy(
                     settings = a.first ?: currentLocal.settings,
                     categories = a.second.first.ifEmpty { currentLocal.categories },
@@ -327,7 +439,8 @@ class ShopViewModel(
                     expenses = b.third.first,
                     staff = b.fourth.first,
                     suppliers = b.fifth.first,
-                    lastSyncedUid = uid
+                    lastSyncedUid = uid,
+                    lastSyncedAt = syncedNow
                 )
                 merged to pending
             }.catch { error ->
@@ -336,24 +449,67 @@ class ShopViewModel(
                     .firstOrNull()
                 if (fsErr == null && error is CancellationException) throw error
                 Log.w("ShopVM", "Cloud listener keeping local offline cache: ${error.message}")
+                _snapshot.update {
+                    it.copy(
+                        syncingCloud = false,
+                        cloudSyncState = CloudSyncState.FAILED,
+                        cloudSyncError = friendlySyncError(fsErr ?: error)
+                    )
+                }
             }.collect { (merged, pending) ->
-                persistLocal(merged, firestorePending = pending)
+                val nextState = when {
+                    _snapshot.value.syncingCloud -> CloudSyncState.SYNCING
+                    pending == 0 && merged.pendingLocalChanges == 0 -> CloudSyncState.SYNCED
+                    initialSyncFailed && merged.pendingLocalChanges > 0 -> CloudSyncState.FAILED
+                    else -> _snapshot.value.cloudSyncState
+                }
+                val nextError = if (nextState == CloudSyncState.SYNCED) null else _snapshot.value.cloudSyncError
+                persistLocal(
+                    merged,
+                    firestorePending = pending,
+                    syncState = nextState,
+                    syncError = nextError
+                )
             }
         }
     }
 
     fun onGoogleSignInCompleted() {
         val user = auth.currentUser ?: return
-        _toastEvent.tryEmit("Google অ্যাকাউন্ট যুক্ত হয়েছে: ক্লাউড সিঙ্ক চালু")
+        _snapshot.update {
+            it.copy(
+                isCloudSignedIn = true,
+                signedInEmail = user.email,
+                authError = null,
+                cloudSyncState = CloudSyncState.SYNCING,
+                cloudSyncError = null,
+                syncingCloud = true
+            )
+        }
+        _toastEvent.tryEmit("লগইন সফল: ${user.email ?: "Google"} • অটো-সিঙ্ক শুরু হয়েছে")
         startAuthenticatedCloudSync(user.uid, user.email)
     }
 
-    fun onSignedOut() {
-        _adminUnlocked.value = false
+    fun onSignedOut(lockAdminPanel: Boolean = false) {
+        if (lockAdminPanel) {
+            _adminUnlocked.value = false
+        }
         activeListenerMode = null
-        _snapshot.update { it.copy(isCloudSignedIn = false, signedInEmail = null, pendingSyncCount = 0) }
+        cloudObserverJob?.cancel()
+        cloudObserverJob = null
+        _snapshot.update {
+            it.copy(
+                isCloudSignedIn = false,
+                signedInEmail = null,
+                syncingCloud = false,
+                cloudSyncState = CloudSyncState.IDLE,
+                cloudSyncError = null,
+                authError = null,
+                pendingSyncCount = 0
+            )
+        }
         startPublicCatalogListener()
-        _toastEvent.tryEmit("Google অ্যাকাউন্ট থেকে সাইন আউট হয়েছে")
+        _toastEvent.tryEmit("লগ আউট সম্পন্ন হয়েছে — অন্য অ্যাকাউন্টে সাইন-ইন করতে পারবেন")
     }
 
     fun syncNow() {
@@ -362,15 +518,39 @@ class ShopViewModel(
             _toastEvent.tryEmit("ক্লাউড সিঙ্কের জন্য Google Sign-In করুন")
             return
         }
+        if (_snapshot.value.syncingCloud) return
         viewModelScope.launch {
-            _snapshot.update { it.copy(syncingCloud = true) }
+            _snapshot.update {
+                it.copy(
+                    syncingCloud = true,
+                    cloudSyncState = CloudSyncState.SYNCING,
+                    cloudSyncError = null
+                )
+            }
             val res = repository.pushLocalDataToCloud(user.uid, currentLocal)
-            _snapshot.update { it.copy(syncingCloud = false) }
             res.onSuccess {
-                persistLocal(currentLocal.copy(pendingLocalChanges = 0, lastSyncedUid = user.uid))
-                _toastEvent.tryEmit("সব ডেটা ও পাবলিক ক্যাটালগ ক্লাউডে সিঙ্ক হয়েছে")
+                val syncedAt = Formatters.nowDateTimeStr()
+                persistLocal(
+                    currentLocal.copy(
+                        pendingLocalChanges = 0,
+                        lastSyncedUid = user.uid,
+                        lastSyncedAt = syncedAt
+                    ),
+                    syncing = false,
+                    syncState = CloudSyncState.SYNCED,
+                    syncError = null
+                )
+                _toastEvent.tryEmit("সব ডেটা ও পাবলিক ক্যাটালগ ক্লাউডে সিঙ্ক সম্পন্ন হয়েছে")
             }.onFailure { err ->
-                _toastEvent.tryEmit("সিঙ্ক করা যায়নি (নেট চেক করুন): ${err.localizedMessage}")
+                val errMsg = friendlySyncError(err)
+                _snapshot.update {
+                    it.copy(
+                        syncingCloud = false,
+                        cloudSyncState = CloudSyncState.FAILED,
+                        cloudSyncError = errMsg
+                    )
+                }
+                _toastEvent.tryEmit("সিঙ্ক ব্যর্থ: $errMsg")
             }
         }
     }
@@ -603,18 +783,47 @@ class ShopViewModel(
             val uid = auth.currentUser?.uid ?: return@launch
             if (currentLocal.pendingLocalChanges <= 0) return@launch
             if (_snapshot.value.syncingCloud) return@launch
-            _snapshot.update { it.copy(syncingCloud = true) }
+            _snapshot.update {
+                it.copy(
+                    syncingCloud = true,
+                    cloudSyncState = CloudSyncState.SYNCING,
+                    cloudSyncError = null
+                )
+            }
             try {
                 val res = repository.pushLocalDataToCloud(uid, currentLocal)
                 if (res.isSuccess) {
-                    persistLocal(currentLocal.copy(pendingLocalChanges = 0, lastSyncedUid = uid))
+                    val syncedAt = Formatters.nowDateTimeStr()
+                    persistLocal(
+                        currentLocal.copy(
+                            pendingLocalChanges = 0,
+                            lastSyncedUid = uid,
+                            lastSyncedAt = syncedAt
+                        ),
+                        syncing = false,
+                        syncState = CloudSyncState.SYNCED,
+                        syncError = null
+                    )
+                } else {
+                    _snapshot.update {
+                        it.copy(
+                            syncingCloud = false,
+                            cloudSyncState = CloudSyncState.FAILED,
+                            cloudSyncError = friendlySyncError(res.exceptionOrNull())
+                        )
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w("ShopVM", "Silent background sync deferred: ${e.message}")
-            } finally {
-                _snapshot.update { it.copy(syncingCloud = false) }
+                _snapshot.update {
+                    it.copy(
+                        syncingCloud = false,
+                        cloudSyncState = CloudSyncState.FAILED,
+                        cloudSyncError = friendlySyncError(e)
+                    )
+                }
             }
         }
     }
@@ -1727,13 +1936,20 @@ class ShopViewModel(
         isSignedIn: Boolean,
         email: String?,
         firestorePending: Int,
-        syncing: Boolean = false
+        syncing: Boolean = false,
+        syncState: CloudSyncState = if (isSignedIn && pendingLocalChanges == 0 && firestorePending == 0 && lastSyncedAt != null) CloudSyncState.SYNCED else CloudSyncState.IDLE,
+        syncError: String? = null,
+        authError: String? = null
     ) = ShopSnapshot(
         loaded = true,
         error = null,
         isCloudSignedIn = isSignedIn,
         signedInEmail = email,
         syncingCloud = syncing,
+        cloudSyncState = syncState,
+        cloudSyncError = syncError,
+        lastSyncedAt = lastSyncedAt,
+        authError = authError,
         pendingLocalChanges = pendingLocalChanges,
         settings = settings,
         categories = categories.sortedBy { it.name },

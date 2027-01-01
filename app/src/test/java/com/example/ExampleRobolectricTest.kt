@@ -7,8 +7,13 @@ import com.example.data.LocalShopStore
 import com.example.data.Memo
 import com.example.data.PinHasher
 import com.example.data.PrintSize
+import com.example.ui.CloudSyncState
 import com.example.ui.ShopSnapshot
+import com.example.ui.friendlyGoogleAuthError
+import com.example.ui.isPlaceholderClientId
 import com.example.util.BrandedMemoRenderer
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -119,5 +124,41 @@ class ExampleRobolectricTest {
         assertTrue("Expected offline PNG export to succeed: ${result.exceptionOrNull()}", result.isSuccess)
         val exported = File(File(context.cacheDir, "memos"), BrandedMemoRenderer.fileNameFor(memo, "png"))
         assertTrue("Expected exported PNG file to exist and be non-empty", exported.exists() && exported.length() > 0L)
+    }
+
+    @Test
+    fun `lastSyncedAt persists locally and auth error mapper classifies failures clearly`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val storeFile = File(context.filesDir, "galachipa_store_v1.json")
+        storeFile.delete()
+
+        val store = LocalShopStore(context)
+        val initial = store.load()
+        val stamped = initial.copy(lastSyncedUid = "uid_123", lastSyncedAt = "01 Jan 2027, 02:10 AM")
+        store.save(stamped)
+        val reloaded = store.load()
+        assertEquals("uid_123", reloaded.lastSyncedUid)
+        assertEquals("01 Jan 2027, 02:10 AM", reloaded.lastSyncedAt)
+        store.flushAndClose()
+
+        val snap = ShopSnapshot(
+            isCloudSignedIn = true,
+            signedInEmail = "admin@example.com",
+            cloudSyncState = CloudSyncState.SYNCED,
+            lastSyncedAt = reloaded.lastSyncedAt
+        )
+        assertEquals(CloudSyncState.SYNCED, snap.cloudSyncState)
+        assertTrue(isPlaceholderClientId("000000000000-placeholder.apps.googleusercontent.com"))
+        assertFalse(isPlaceholderClientId("496528329760-real.apps.googleusercontent.com"))
+
+        val cancelMsg = friendlyGoogleAuthError(GetCredentialCancellationException("User cancelled"))
+        assertTrue(cancelMsg.contains("বাতিল"))
+        assertTrue(cancelMsg.contains("3247"))
+
+        val netMsg = friendlyGoogleAuthError(IOException("Unable to resolve host"))
+        assertTrue(netMsg.contains("নেটওয়ার্ক"))
+
+        val shaMsg = friendlyGoogleAuthError(IllegalStateException("DEVELOPER_ERROR: 10 SHA-1 mismatch"))
+        assertTrue(shaMsg.contains("SHA-1"))
     }
 }

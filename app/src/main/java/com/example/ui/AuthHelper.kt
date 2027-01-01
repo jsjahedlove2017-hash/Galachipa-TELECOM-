@@ -36,6 +36,7 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
@@ -43,19 +44,59 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.net.UnknownHostException
 
 tailrec fun Context?.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+fun isPlaceholderClientId(clientId: String): Boolean =
+    clientId.isBlank() || clientId.contains("placeholder", ignoreCase = true) || clientId.startsWith("000000000000-")
+
+fun friendlyGoogleAuthError(error: Throwable): String {
+    val raw = buildString {
+        append(error::class.java.simpleName)
+        if (!error.message.isNullOrBlank()) append(": ").append(error.message)
+        error.cause?.message?.let { append(" | ").append(it) }
+    }
+    val lower = raw.lowercase()
+    return when {
+        error is GetCredentialCancellationException ->
+            "Google Sign-In বাতিল করা হয়েছে। অফলাইন লোকাল মোড ও PIN 3247 চালু আছে।"
+        error is FirebaseNetworkException ||
+            error is UnknownHostException ||
+            error is IOException ||
+            "network" in lower || "timeout" in lower || "unable to resolve host" in lower ->
+            "নেটওয়ার্ক সমস্যা: ইন্টারনেট সংযোগ চেক করে আবার চেষ্টা করুন। অফলাইন লোকাল মোড ও PIN 3247 চালু আছে।"
+        error is NoCredentialException ->
+            "এই ডিভাইসে Google অ্যাকাউন্ট পাওয়া যায়নি অথবা Firebase SHA-1 কনফিগ ম্যাচ করেনি। অফলাইন মোড ও PIN 3247 চালু আছে।"
+        "placeholder" in lower || "invalid_client" in lower || "invalid api key" in lower || "api_key_invalid" in lower ->
+            "Firebase কনফিগ (google-services.json) সঠিক নয়। GitHub Secrets-এ GOOGLE_SERVICES_JSON যোগ করে পুনরায় বিল্ড করুন।"
+        "developer_error" in lower || "28444" in lower || "12500" in lower || "sha-1" in lower || "sha1" in lower || ": 10" in lower || "code: 10" in lower || "reauth" in lower ->
+            "Firebase/SHA-1 কনফিগারেশন মিলেনি (DEVELOPER_ERROR)। এই APK-এর debug/release SHA-1 Firebase Console-এ যোগ করুন।"
+        error is FirebaseAuthException && error.errorCode == "ERROR_OPERATION_NOT_ALLOWED" ->
+            "Firebase Console-এ Google Sign-In প্রোভাইডার চালু নেই। অফলাইন মোড ও PIN 3247 চালু আছে।"
+        error is FirebaseAuthException ->
+            "Firebase Auth ত্রুটি (${error.errorCode}): ${error.localizedMessage ?: "পুনরায় চেষ্টা করুন"}। অফলাইন মোড চালু আছে।"
+        error is GetCredentialException ->
+            "Google Sign-In সম্পন্ন হয়নি (${error.type})। Firebase/SHA-1 বা নেটওয়ার্ক চেক করুন। অফলাইন মোড চালু আছে।"
+        else ->
+            "Sign-In ব্যর্থ হয়েছে: ${error.localizedMessage ?: error::class.java.simpleName}। অফলাইন লোকাল মোড ও PIN 3247 চালু আছে।"
+    }
 }
 
 fun attemptAutoSignIn(
@@ -76,6 +117,10 @@ fun attemptAutoSignIn(
     val clientId = try {
         context.getString(R.string.default_web_client_id)
     } catch (_: Exception) {
+        onUnauthenticated()
+        return
+    }
+    if (isPlaceholderClientId(clientId)) {
         onUnauthenticated()
         return
     }
@@ -116,13 +161,17 @@ fun onGoogleSignInClicked(
     onAuthCancelled: () -> Unit = {}
 ) {
     val activity = context.findActivity() ?: run {
-        onAuthError("Activity পাওয়া যায়নি")
+        onAuthError("Activity পাওয়া যায়নি। আবার চেষ্টা করুন।")
         return
     }
     val clientId = try {
         context.getString(R.string.default_web_client_id)
     } catch (_: Exception) {
-        onAuthError("Google Sign-In কনফিগারেশন পাওয়া যায়নি")
+        onAuthError("Firebase কনফিগারেশন (default_web_client_id) পাওয়া যায়নি। google-services.json চেক করুন।")
+        return
+    }
+    if (isPlaceholderClientId(clientId)) {
+        onAuthError("এই APK-এ আসল Firebase কনফিগ (google-services.json) যুক্ত করা হয়নি। GitHub Secrets-এ GOOGLE_SERVICES_JSON যোগ করে পুনরায় বিল্ড করুন। অফলাইন মোড ও PIN 3247 চালু আছে।")
         return
     }
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
@@ -137,19 +186,17 @@ fun onGoogleSignInClicked(
                 Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
                 onAuthSuccess()
             } else {
-                onAuthError("অপ্রত্যাশিত ক্রেডেনশিয়াল টাইপ")
+                onAuthError("অপ্রত্যাশিত ক্রেডেনশিয়াল টাইপ পাওয়া গেছে। আবার চেষ্টা করুন।")
             }
         } catch (e: GetCredentialCancellationException) {
             Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
             onAuthCancelled()
-        } catch (_: NoCredentialException) {
-            Log.w("Auth", "No Google credentials available on this device")
-            onAuthError("এই ডিভাইসে কোনো Google অ্যাকাউন্ট পাওয়া যায়নি")
+            onAuthError(friendlyGoogleAuthError(e))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "সাইন-ইন সম্পন্ন করা যায়নি")
+            Log.e("Auth", "Google Sign-In failed: ${e::class.java.simpleName} ${e.message}", e)
+            onAuthError(friendlyGoogleAuthError(e))
         }
     }
 }
@@ -167,7 +214,9 @@ fun signOutFromGoogle(
                 Log.w("Auth", "Failed to clear credential state: ${e.message}")
             } finally {
                 Firebase.auth.signOut()
-                onSignOutComplete()
+                withContext(Dispatchers.Main.immediate) {
+                    onSignOutComplete()
+                }
             }
         }
     }
@@ -177,7 +226,9 @@ fun signOutFromGoogle(
 fun GoogleSignInButton(
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    buttonText: String = "Sign in with Google",
+    onClickStart: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -187,6 +238,7 @@ fun GoogleSignInButton(
     Button(
         onClick = {
             isLoading = true
+            onClickStart()
             onGoogleSignInClicked(
                 context = context,
                 credentialManager = credentialManager,
@@ -226,12 +278,12 @@ fun GoogleSignInButton(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.AccountCircle,
-                    contentDescription = "Google Sign-In",
+                    contentDescription = buttonText,
                     modifier = Modifier.size(22.dp)
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    text = "Sign in with Google",
+                    text = buttonText,
                     style = MaterialTheme.typography.titleMedium
                 )
             }

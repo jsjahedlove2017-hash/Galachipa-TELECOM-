@@ -26,6 +26,8 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LockReset
@@ -66,6 +68,7 @@ import androidx.credentials.CredentialManager
 import com.example.data.PaymentChannel
 import com.example.data.PrintSize
 import com.example.data.StaffMember
+import com.example.ui.CloudSyncState
 import com.example.ui.ShopSnapshot
 import com.example.ui.ShopViewModel
 import com.example.ui.components.KpiTile
@@ -701,57 +704,184 @@ fun AdminSettingsTab(
     ) {
         // Cloud Sync Status & Google Account Binding
         item {
-            var authError by remember { mutableStateOf<String?>(null) }
-            Surface(color = NavyCard, border = BorderStroke(1.dp, NavyBorder), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+            val totalPending = snapshot.pendingSyncCount + snapshot.pendingLocalChanges
+            val syncStateColor = when {
+                !snapshot.isCloudSignedIn -> GoldPrimary
+                snapshot.cloudSyncState == CloudSyncState.SYNCING || snapshot.syncingCloud -> NeonCyan
+                snapshot.cloudSyncState == CloudSyncState.FAILED -> CoralDue
+                totalPending > 0 -> GoldPrimary
+                else -> EmeraldPaid
+            }
+            val syncIcon = when {
+                !snapshot.isCloudSignedIn -> Icons.Rounded.CloudOff
+                snapshot.cloudSyncState == CloudSyncState.SYNCING || snapshot.syncingCloud -> Icons.Rounded.CloudSync
+                snapshot.cloudSyncState == CloudSyncState.FAILED -> Icons.Rounded.CloudOff
+                else -> Icons.Rounded.CloudDone
+            }
+            val syncStatusText = when {
+                snapshot.cloudSyncState == CloudSyncState.SYNCING || snapshot.syncingCloud -> "সিঙ্ক হচ্ছে..."
+                snapshot.cloudSyncState == CloudSyncState.FAILED -> "সিঙ্ক ব্যর্থ"
+                totalPending > 0 -> "পেন্ডিং ($totalPending টি পরিবর্তন)"
+                snapshot.cloudSyncState == CloudSyncState.SYNCED -> "সিঙ্ক সম্পন্ন"
+                else -> "সংযুক্ত"
+            }
+
+            Surface(
+                color = NavyCard,
+                border = BorderStroke(
+                    1.dp,
+                    when {
+                        snapshot.isCloudSignedIn && snapshot.cloudSyncState == CloudSyncState.FAILED -> CoralDue.copy(alpha = 0.6f)
+                        snapshot.isCloudSignedIn -> EmeraldPaid.copy(alpha = 0.5f)
+                        else -> NavyBorder
+                    }
+                ),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("cloud_account_status_card")
+            ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                         Icon(
-                            Icons.Rounded.CloudDone,
+                            syncIcon,
                             contentDescription = "সিঙ্ক স্ট্যাটাস",
-                            tint = if (snapshot.isCloudSignedIn && snapshot.pendingSyncCount == 0 && snapshot.pendingLocalChanges == 0) EmeraldPaid else GoldPrimary,
+                            tint = syncStateColor,
                             modifier = Modifier.size(28.dp)
                         )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                if (snapshot.isCloudSignedIn) "Firebase ক্লাউড সিঙ্ক চালু" else "অফলাইন লোকাল মোড",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = GoldLight
-                            )
-                            val totalPending = snapshot.pendingSyncCount + snapshot.pendingLocalChanges
-                            Text(
-                                when {
-                                    snapshot.isCloudSignedIn && totalPending == 0 ->
-                                        "সংযুক্ত: ${snapshot.signedInEmail ?: "Google"} • সব ডেটা ও পাবলিক স্টোর সিঙ্ক আছে"
-                                    snapshot.isCloudSignedIn ->
-                                        "$totalPending টি পরিবর্তন সিঙ্ক হচ্ছে (নেট এলেই অটো-সিঙ্ক হবে)"
-                                    else ->
-                                        "ক্লাউড ব্যাকআপ ও অন্য ডিভাইসে পাবলিক আপডেট পাঠাতে Google অ্যাকাউন্ট যুক্ত করুন।"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
-                            )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = if (snapshot.isCloudSignedIn) {
+                                        snapshot.signedInEmail ?: "Google অ্যাকাউন্ট"
+                                    } else {
+                                        "অফলাইন লোকাল মোড"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (snapshot.isCloudSignedIn) MaterialTheme.colorScheme.onSurface else GoldLight,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                if (snapshot.isCloudSignedIn) {
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = EmeraldPaid.copy(alpha = 0.16f),
+                                        border = BorderStroke(1.dp, EmeraldPaid.copy(alpha = 0.6f))
+                                    ) {
+                                        Text(
+                                            text = "লগইন হয়েছে",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = EmeraldPaid,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (snapshot.isCloudSignedIn) {
+                                Text(
+                                    text = "স্ট্যাটাস: $syncStatusText • লাস্ট সিঙ্ক: ${snapshot.lastSyncedAt ?: "এখনও হয়নি"}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = syncStateColor
+                                )
+                                snapshot.cloudSyncError?.takeIf { snapshot.cloudSyncState == CloudSyncState.FAILED }?.let { err ->
+                                    Text(
+                                        text = err,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = CoralDue
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = "অফলাইনে সব হিসাব ও PIN 3247 চালু আছে। ক্লাউড ব্যাকআপ ও অটো-সিঙ্ক চালু করতে Google অ্যাকাউন্ট যুক্ত করুন।",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
+                            }
                         }
                     }
+
                     if (snapshot.isCloudSignedIn) {
-                        OutlinedButton(
-                            onClick = { viewModel.syncNow() },
-                            border = BorderStroke(1.dp, NeonCyan),
-                            modifier = Modifier.fillMaxWidth().testTag("sync_now_button")
-                        ) {
-                            Text(
-                                if (snapshot.syncingCloud) "সিঙ্ক হচ্ছে..." else "এখনই ক্লাউড ও পাবলিক স্টোর সিঙ্ক করুন",
-                                color = NeonCyan
+                        if (snapshot.cloudSyncState == CloudSyncState.SYNCING || snapshot.syncingCloud) {
+                            LinearProgressIndicator(
+                                color = NeonCyan,
+                                trackColor = NavyElevated,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(4.dp))
                             )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { viewModel.syncNow() },
+                                enabled = !snapshot.syncingCloud,
+                                border = BorderStroke(1.dp, NeonCyan),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("sync_now_button")
+                            ) {
+                                Text(
+                                    if (snapshot.syncingCloud) "সিঙ্ক হচ্ছে..." else "এখনই সিঙ্ক",
+                                    color = NeonCyan,
+                                    maxLines = 1
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    signOutFromGoogle(credentialManager, scope) {
+                                        viewModel.onSignedOut(lockAdminPanel = false)
+                                    }
+                                },
+                                border = BorderStroke(1.dp, CoralDue),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("cloud_card_sign_out_button")
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.Logout,
+                                    contentDescription = "লগ আউট",
+                                    tint = CoralDue,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("লগ আউট", color = CoralDue, maxLines = 1)
+                            }
                         }
                     } else {
                         com.example.ui.GoogleSignInButton(
+                            onClickStart = { viewModel.setAuthError(null) },
                             onAuthSuccess = {
-                                authError = null
+                                viewModel.setAuthError(null)
                                 viewModel.onGoogleSignInCompleted()
                             },
-                            onAuthError = { authError = it }
+                            onAuthError = { viewModel.setAuthError(it) }
                         )
-                        authError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = CoralDue) }
+                        snapshot.authError?.let { err ->
+                            Surface(
+                                color = CoralDue.copy(alpha = 0.12f),
+                                border = BorderStroke(1.dp, CoralDue.copy(alpha = 0.45f)),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = err,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = CoralDue,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -852,24 +982,26 @@ fun AdminSettingsTab(
             }
         }
 
-        // Sign Out
-        item {
-            OutlinedButton(
-                onClick = {
-                    viewModel.lockAdmin()
-                    signOutFromGoogle(credentialManager, scope) {
-                        onSignedOut()
-                    }
-                },
-                border = BorderStroke(1.dp, CoralDue),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .testTag("sign_out_button")
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "সাইন আউট", tint = CoralDue)
-                Spacer(Modifier.width(8.dp))
-                Text("Google অ্যাকাউন্ট থেকে সাইন আউট", color = CoralDue)
+        // Full Sign Out & Lock Admin (only when signed in)
+        if (snapshot.isCloudSignedIn) {
+            item {
+                OutlinedButton(
+                    onClick = {
+                        viewModel.lockAdmin()
+                        signOutFromGoogle(credentialManager, scope) {
+                            onSignedOut()
+                        }
+                    },
+                    border = BorderStroke(1.dp, CoralDue),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("sign_out_button")
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "লগ আউট ও অ্যাডমিন লক", tint = CoralDue)
+                    Spacer(Modifier.width(8.dp))
+                    Text("লগ আউট ও অ্যাডমিন লক করুন", color = CoralDue)
+                }
             }
         }
         item { Spacer(Modifier.height(16.dp)) }

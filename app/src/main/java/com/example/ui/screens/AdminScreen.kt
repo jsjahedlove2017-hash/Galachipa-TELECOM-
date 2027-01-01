@@ -23,8 +23,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudQueue
+import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Mic
@@ -34,6 +37,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,21 +46,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
 import com.example.data.Customer
 import com.example.data.PaymentChannel
 import com.example.data.Product
+import com.example.ui.CloudSyncState
 import com.example.ui.GoogleSignInButton
 import com.example.ui.ShopSnapshot
 import com.example.ui.ShopViewModel
+import com.example.ui.signOutFromGoogle
 import com.example.ui.components.VoiceAssistantDialog
 import com.example.ui.theme.CoralDue
 import com.example.ui.theme.EmeraldPaid
@@ -96,8 +105,16 @@ fun AdminScreen(
         AdminLoginGate(
             isCloudSignedIn = snapshot.isCloudSignedIn,
             signedInEmail = snapshot.signedInEmail,
+            syncingCloud = snapshot.syncingCloud,
+            cloudSyncState = snapshot.cloudSyncState,
+            cloudSyncError = snapshot.cloudSyncError,
+            lastSyncedAt = snapshot.lastSyncedAt,
+            authError = snapshot.authError,
             onVerifyPin = { pin -> viewModel.verifyAdminPin(pin) },
-            onGoogleSignInSuccess = { viewModel.onGoogleSignInCompleted() }
+            onGoogleSignInStart = { viewModel.setAuthError(null) },
+            onGoogleSignInSuccess = { viewModel.onGoogleSignInCompleted() },
+            onGoogleSignInError = { viewModel.setAuthError(it) },
+            onSignOut = { viewModel.onSignedOut(lockAdminPanel = false) }
         )
         return
     }
@@ -147,20 +164,29 @@ fun AdminScreen(
                         )
                         val pendingCount = snapshot.pendingLocalChanges + snapshot.pendingSyncCount
                         val statusLabel = when {
-                            snapshot.syncingCloud -> "ব্যাকগ্রাউন্ডে সিঙ্ক হচ্ছে..."
-                            pendingCount > 0 -> "পেন্ডিং ($pendingCount টি বাকি)"
-                            snapshot.isCloudSignedIn -> "সিঙ্কড • অফলাইন রেডি"
-                            else -> "লোকাল অফলাইন • সিঙ্কড"
+                            snapshot.syncingCloud || snapshot.cloudSyncState == CloudSyncState.SYNCING ->
+                                "ব্যাকগ্রাউন্ডে সিঙ্ক হচ্ছে..."
+                            snapshot.cloudSyncState == CloudSyncState.FAILED ->
+                                "সিঙ্ক ব্যর্থ • অফলাইন চালু"
+                            pendingCount > 0 ->
+                                "পেন্ডিং ($pendingCount টি বাকি)"
+                            snapshot.isCloudSignedIn ->
+                                "সিঙ্ক সম্পন্ন • ${snapshot.signedInEmail ?: "Google"}"
+                            else ->
+                                "অফলাইন লোকাল মোড"
                         }
                         val statusColor = when {
-                            snapshot.syncingCloud -> NeonCyan
+                            snapshot.syncingCloud || snapshot.cloudSyncState == CloudSyncState.SYNCING -> NeonCyan
+                            snapshot.cloudSyncState == CloudSyncState.FAILED -> CoralDue
                             pendingCount > 0 -> GoldPrimary
                             else -> EmeraldPaid
                         }
                         Text(
                             text = statusLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = statusColor
+                            color = statusColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -331,12 +357,22 @@ fun AdminScreen(
 private fun AdminLoginGate(
     isCloudSignedIn: Boolean,
     signedInEmail: String?,
+    syncingCloud: Boolean,
+    cloudSyncState: CloudSyncState,
+    cloudSyncError: String?,
+    lastSyncedAt: String?,
+    authError: String?,
     onVerifyPin: (String) -> Boolean,
-    onGoogleSignInSuccess: () -> Unit
+    onGoogleSignInStart: () -> Unit,
+    onGoogleSignInSuccess: () -> Unit,
+    onGoogleSignInError: (String) -> Unit,
+    onSignOut: () -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
     var entered by remember { mutableStateOf("") }
     var pinErrorMsg by remember { mutableStateOf<String?>(null) }
-    var authErrorMsg by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(entered) {
         if (entered.length == 4) {
@@ -389,9 +425,35 @@ private fun AdminLoginGate(
             Spacer(Modifier.height(14.dp))
 
             // Google Cloud Sync Account Binding Card (Optional for offline PIN unlock)
+            val gateSyncColor = when {
+                !isCloudSignedIn -> NeonCyan
+                syncingCloud || cloudSyncState == CloudSyncState.SYNCING -> NeonCyan
+                cloudSyncState == CloudSyncState.FAILED -> CoralDue
+                else -> EmeraldPaid
+            }
+            val gateIcon = when {
+                !isCloudSignedIn -> Icons.Rounded.CloudQueue
+                syncingCloud || cloudSyncState == CloudSyncState.SYNCING -> Icons.Rounded.CloudSync
+                cloudSyncState == CloudSyncState.FAILED -> Icons.Rounded.CloudOff
+                else -> Icons.Rounded.CloudDone
+            }
+            val gateSyncText = when {
+                syncingCloud || cloudSyncState == CloudSyncState.SYNCING -> "সিঙ্ক হচ্ছে..."
+                cloudSyncState == CloudSyncState.FAILED -> "সিঙ্ক ব্যর্থ"
+                cloudSyncState == CloudSyncState.SYNCED -> "সিঙ্ক সম্পন্ন"
+                else -> "সংযুক্ত"
+            }
+
             Surface(
                 color = NavyCard,
-                border = BorderStroke(1.dp, if (isCloudSignedIn) EmeraldPaid.copy(alpha = 0.5f) else NavyBorder),
+                border = BorderStroke(
+                    1.dp,
+                    when {
+                        isCloudSignedIn && cloudSyncState == CloudSyncState.FAILED -> CoralDue.copy(alpha = 0.55f)
+                        isCloudSignedIn -> EmeraldPaid.copy(alpha = 0.5f)
+                        else -> NavyBorder
+                    }
+                ),
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -404,44 +466,91 @@ private fun AdminLoginGate(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            imageVector = if (isCloudSignedIn) Icons.Rounded.CloudDone else Icons.Rounded.CloudQueue,
+                            imageVector = gateIcon,
                             contentDescription = "ক্লাউড সিঙ্ক",
-                            tint = if (isCloudSignedIn) EmeraldPaid else NeonCyan,
+                            tint = gateSyncColor,
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = if (isCloudSignedIn) "ক্লাউড অ্যাকাউন্ট সংযুক্ত" else "ক্লাউড সিঙ্ক ও অ্যাকাউন্ট বাইন্ডিং",
+                            text = if (isCloudSignedIn) (signedInEmail ?: "Google অ্যাকাউন্ট") else "অফলাইন লোকাল মোড",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = if (isCloudSignedIn) EmeraldPaid else GoldLight
+                            color = if (isCloudSignedIn) MaterialTheme.colorScheme.onSurface else GoldLight,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
+                        if (isCloudSignedIn) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = EmeraldPaid.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, EmeraldPaid.copy(alpha = 0.6f))
+                            ) {
+                                Text(
+                                    text = "লগইন হয়েছে",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = EmeraldPaid,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
                     }
                     if (isCloudSignedIn) {
                         Text(
-                            text = signedInEmail ?: "Google অ্যাকাউন্ট চালু আছে",
+                            text = "স্ট্যাটাস: $gateSyncText • লাস্ট সিঙ্ক: ${lastSyncedAt ?: "এখনও হয়নি"}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            color = gateSyncColor
                         )
+                        cloudSyncError?.takeIf { cloudSyncState == CloudSyncState.FAILED }?.let { err ->
+                            Text(
+                                text = err,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = CoralDue
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                signOutFromGoogle(credentialManager, scope) {
+                                    onSignOut()
+                                }
+                            },
+                            border = BorderStroke(1.dp, CoralDue),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("gate_sign_out_button")
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.Logout,
+                                contentDescription = "লগ আউট",
+                                tint = CoralDue,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text("  লগ আউট / অ্যাকাউন্ট বদলান", color = CoralDue)
+                        }
                     } else {
                         Text(
-                            text = "সব ডিভাইসে লাইভ আপডেট পেতে Google দিয়ে যুক্ত হোন অথবা অফলাইনে সরাসরি PIN দিয়ে ঢুকুন।",
+                            text = "ক্লাউড ব্যাকআপ ও অটো-সিঙ্কের জন্য Google দিয়ে যুক্ত হোন অথবা অফলাইনে সরাসরি PIN দিয়ে ঢুকুন।",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary
                         )
                         GoogleSignInButton(
-                            onAuthSuccess = {
-                                authErrorMsg = null
-                                onGoogleSignInSuccess()
-                            },
-                            onAuthError = { msg -> authErrorMsg = msg }
+                            onClickStart = onGoogleSignInStart,
+                            onAuthSuccess = onGoogleSignInSuccess,
+                            onAuthError = onGoogleSignInError
                         )
-                        AnimatedVisibility(visible = authErrorMsg != null) {
-                            Text(
-                                text = authErrorMsg.orEmpty(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = CoralDue
-                            )
+                        AnimatedVisibility(visible = !authError.isNullOrBlank()) {
+                            Surface(
+                                color = CoralDue.copy(alpha = 0.12f),
+                                border = BorderStroke(1.dp, CoralDue.copy(alpha = 0.45f)),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = authError.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = CoralDue,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                )
+                            }
                         }
                     }
                 }
